@@ -6,7 +6,7 @@ from services.catalog.loader import load_catalog
 from services.catalog.service import CatalogService
 from services.desktop import DesktopServices
 from services.discovery import DiscoveryService
-from services.inventory import Inspector, InventorySource
+from services.inventory import Inspector, InventoryReader, InventorySource
 from system.diagnostics import record_diagnostic
 from system.platform import detect_platform
 from system.runner import CommandRunner
@@ -29,6 +29,7 @@ def create_services() -> DesktopServices:
     adapters = adapters_for(host)
     inspectors: list[Inspector] = []
     sources: list[InventorySource] = []
+    verification_readers: list[InventoryReader] = []
     inventory_runner = CommandRunner(capture_bytes=8 * 1024 * 1024)
     reader: NativeInspector
     for adapter in adapters:
@@ -40,6 +41,7 @@ def create_services() -> DesktopServices:
             reader = HomebrewInspector(adapter, inventory_runner)
         else:
             reader = ReadOnlyInventory(adapter, inventory_runner)
+            verification_readers.append(reader)
         sources.append(InventorySource(adapter.id, reader.inventory))
     if host.os == OperatingSystem.WINDOWS:
         from system.software import windows_applications
@@ -54,6 +56,7 @@ def create_services() -> DesktopServices:
         runner,
         DiscoveryService(catalog, host, providers_for(adapters, runner)),
         inventory_sources=tuple(sources),
+        verification_readers=tuple(verification_readers),
     )
 
 

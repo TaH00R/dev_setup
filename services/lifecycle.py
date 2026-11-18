@@ -27,7 +27,7 @@ from system.coordination import NativeCoordinator
 from system.diagnostics import record_diagnostic
 
 from .coordination import access
-from .inventory import Inspector
+from .inventory import Inspector, InventoryReader
 from .records import PlanConsent, ReviewedPlan
 
 if TYPE_CHECKING:
@@ -373,6 +373,8 @@ class RecoveryService:
         host: Platform,
         inspectors: tuple[Inspector, ...],
         runtimes: RuntimeService,
+        *,
+        verification_readers: tuple[InventoryReader, ...] = (),
     ) -> None:
         self.store, self.host, self.inspectors, self.runtimes = (
             store,
@@ -381,6 +383,7 @@ class RecoveryService:
             runtimes,
         )
         self.coordinator = NativeCoordinator()
+        self.verification_readers = verification_readers
 
     def inspect(
         self, record: LifecycleRecord, cancel: Event | None = None
@@ -402,12 +405,11 @@ class RecoveryService:
                 if cancel and cancel.is_set():
                     return record
                 if record.family == "package":
+                    readers: tuple[InventoryReader, ...] = self.inspectors
+                    if record.action == "verify":
+                        readers += self.verification_readers
                     inspector = next(
-                        (
-                            item
-                            for item in self.inspectors
-                            if item.adapter.id == record.backend
-                        ),
+                        (item for item in readers if item.adapter.id == record.backend),
                         None,
                     )
                     if inspector is None:

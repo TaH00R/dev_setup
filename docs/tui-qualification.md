@@ -114,3 +114,7 @@ The [inventory fix](inventory.md) supersedes the local preview archive again at
 the same filename. Its [evidence record](evidence/inventory-2026-11-18.json) records
 the current archive hash, standalone checks, real Windows Installed-page run and
 native Linux database checks. Earlier artifact hashes above remain historical.
+
+The [verification follow-up](verification.md) rebuilds the preview at the same
+filename again. Its [evidence record](evidence/verification-2026-11-19.json)
+records the current artifact hash and read-only verification checks.

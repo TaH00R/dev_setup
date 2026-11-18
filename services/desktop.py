@@ -13,7 +13,7 @@ from system.runner import CommandRunner
 from .catalog.service import CatalogService
 from .discovery import DiscoveryService
 from .events import EventBus
-from .inventory import Inspector, InventoryService, InventorySource
+from .inventory import Inspector, InventoryReader, InventoryService, InventorySource
 from .operations import OperationService
 from .planning import Planner
 from .records import PackageRequest
@@ -64,20 +64,32 @@ class DesktopServices:
         *,
         require_native_qualification: bool = True,
         inventory_sources: tuple[InventorySource, ...] = (),
+        verification_readers: tuple[InventoryReader, ...] = (),
     ) -> None:
         self.catalog = catalog
         self.host = host
         self.adapters = adapters
         self.inspectors = inspectors
+        self.verification_readers = verification_readers
         self.require_native_qualification = require_native_qualification
         policy = pending_native_qualification if require_native_qualification else None
         self.inventory = InventoryService(
             inspectors, runner, host=host, sources=inventory_sources
         )
-        self.planner = Planner(catalog, host, inspectors, mutation_policy=policy)
+        self.planner = Planner(
+            catalog,
+            host,
+            inspectors,
+            mutation_policy=policy,
+            verification_readers=verification_readers,
+        )
         self.events = EventBus()
         self.operations = OperationService(
-            inspectors, runner, events=self.events, mutation_policy=policy
+            inspectors,
+            runner,
+            events=self.events,
+            mutation_policy=policy,
+            verification_readers=verification_readers,
         )
         self.discovery = discovery or DiscoveryService(catalog, host)
 
@@ -88,7 +100,11 @@ class DesktopServices:
         return workflow_support(
             spec.backend,
             action,
-            inspector=any(i.adapter.id == spec.backend for i in self.inspectors),
+            inspector=any(i.adapter.id == spec.backend for i in self.inspectors)
+            or (
+                action == OperationAction.VERIFY
+                and any(i.adapter.id == spec.backend for i in self.verification_readers)
+            ),
             command=adapter is not None
             and BackendAction(action.value) in adapter.capabilities.actions
             if action != OperationAction.VERIFY
@@ -96,9 +112,10 @@ class DesktopServices:
         )
 
     def action_reason(self, spec: InstallSpec, action: OperationAction) -> str | None:
-        inspector = next(
-            (i for i in self.inspectors if i.adapter.id == spec.backend), None
-        )
+        candidates: tuple[InventoryReader, ...] = self.inspectors
+        if action == OperationAction.VERIFY:
+            candidates += self.verification_readers
+        inspector = next((i for i in candidates if i.adapter.id == spec.backend), None)
         if inspector is None:
             return f"Managing packages through {spec.backend} is not available in this version."
         availability = inspector.adapter.availability()

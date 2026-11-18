@@ -1,6 +1,7 @@
 """Plain-text rendering of reviewable domain data; no widget or process logic."""
 
 from models.environment import ConfigPlan, RuntimePlan
+from models.planning import OperationAction
 from models.specs import PrivilegeRequirement
 from services.records import ReviewedPlan
 
@@ -11,13 +12,20 @@ def package_review(plan: ReviewedPlan) -> tuple[str, bool]:
     for issue in plan.plan.issues:
         lines.append(f"Blocked: {issue.code.value}: {issue.message}")
     for item, prepared in zip(plan.plan.items, plan.prepared):
+        version = "unknown"
+        if item.spec.version:
+            version = item.spec.version.value
+        elif prepared.review:
+            version = prepared.review.version or version
+        elif prepared.installed and prepared.installed.versions:
+            version = ", ".join(prepared.installed.versions)
         lines.extend(
             (
                 "",
                 f"{item.action.value}: {item.package_id}",
                 f"Source: {item.spec.source.id} ({item.spec.source.url})",
                 f"Backend: {item.spec.backend} / Native ID: {item.spec.native_id}",
-                f"Version: {prepared.review.version if prepared.review else 'unknown'}",
+                f"Version: {version}",
                 f"Dependencies: {', '.join(item.dependencies) or 'none'}",
             )
         )
@@ -30,7 +38,10 @@ def package_review(plan: ReviewedPlan) -> tuple[str, bool]:
             lines.append("Privileges: " + command.privilege.value)
             elevation |= command.privilege != PrivilegeRequirement.NONE
     lines.append(
-        "\nNative operations can leave partial changes. No rollback is promised."
+        "\nRead-only verification; no installation or system settings are changed."
+        if plan.plan.items
+        and all(item.action == OperationAction.VERIFY for item in plan.plan.items)
+        else "\nNative operations can leave partial changes. No rollback is promised."
     )
     return "\n".join(lines), elevation
 

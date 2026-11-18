@@ -10,16 +10,24 @@ from threading import Event
 from unittest import mock
 
 from app.bootstrap import create_services
+from app.tui.presentation import package_review
 from models.errors import ErrorCode, OperationError
 from models.inventory import InstalledPackage, Inventory
-from models.planning import utc_now
+from models.operations import OperationState
+from models.package import PackageVersion
+from models.planning import OperationAction, utc_now
 from models.platform import Architecture, OperatingSystem, Platform
 from package_managers.base import AdapterError
 from package_managers.inventory import ReadOnlyInventory, parse_json
 from package_managers.registry import adapters_for
 from services.catalog.loader import load_catalog
+from services.catalog.service import CatalogService
 from services.desktop import DesktopServices
 from services.inventory import InventoryService, InventorySource
+from services.operations import OperationService
+from services.planning import Planner
+from services.records import PackageRequest
+from services.support import SupportLevel
 from system.commands import CommandResult
 from system.platform import distribution_from_release
 from system.runner import CommandRunner
@@ -383,3 +391,219 @@ class InventoryReaderTests(unittest.TestCase):
             report = service.collect()
         self.assertFalse(report.snapshots)
         self.assertEqual(report.errors[0][1].code, ErrorCode.VERIFICATION_FAILED)
+
+    def windows_verification(self, *, exact=None):
+        catalog = CatalogService(load_catalog())
+        adapter = self.adapter(host("windows"), "winget")
+        reader = mock.create_autospec(ReadOnlyInventory, instance=True)
+        reader.adapter = adapter
+        reader.inventory.return_value = Inventory(
+            "winget", (InstalledPackage("Git.Git", ("2.50",)),)
+        )
+        service = DesktopServices(
+            catalog,
+            adapter.host,
+            (adapter,),
+            (),
+            self.runner,
+            verification_readers=(reader,),
+        )
+        request = PackageRequest(
+            "git",
+            OperationAction.VERIFY,
+            "winget",
+            "winget",
+            PackageVersion(exact) if exact else None,
+        )
+        return service, reader, request
+
+    def test_read_only_verification_previews_and_rechecks_without_mutation_support(
+        self,
+    ):
+        services, reader, request = self.windows_verification(exact="2.50")
+        plan = services.planner.preview((request,))
+        self.assertTrue(plan.plan.ready)
+        self.assertFalse(plan.plan.requires_consent)
+        self.assertIsNone(plan.prepared[0].command)
+        self.assertIsNone(plan.prepared[0].review)
+        body, elevation = package_review(plan)
+        self.assertIn("Version: 2.50", body)
+        self.assertIn("repository authenticity", body)
+        self.assertFalse(elevation)
+        report = services.operations.execute(plan)
+        self.assertEqual(report.operations[0].state, OperationState.SUCCEEDED)
+        self.assertEqual(reader.inventory.call_count, 2)
+        self.runner.run.assert_not_called()
+        self.assertEqual(
+            services.workflow_support(
+                plan.plan.items[0].spec, OperationAction.VERIFY
+            ).level,
+            SupportLevel.READ_ONLY,
+        )
+        self.assertIsNone(
+            services.action_reason(plan.plan.items[0].spec, OperationAction.VERIFY)
+        )
+        self.assertNotEqual(
+            services.workflow_support(
+                plan.plan.items[0].spec, OperationAction.INSTALL
+            ).level,
+            SupportLevel.UNQUALIFIED,
+        )
+
+    def test_exact_verification_rejects_disappearance_version_drift_and_source_mismatch(
+        self,
+    ):
+        for snapshot in [
+            Inventory("winget", ()),
+            Inventory("winget", (InstalledPackage("Git.Git", ("2.51",)),)),
+            Inventory(
+                "winget", (InstalledPackage("Git.Git", ("2.50",), "other-source"),)
+            ),
+            Inventory("wrong", ()),
+        ]:
+            with self.subTest(snapshot=snapshot):
+                services, reader, request = self.windows_verification(exact="2.50")
+                plan = services.planner.preview((request,))
+                reader.inventory.return_value = snapshot
+                result = services.operations.execute(plan)
+                self.assertEqual(result.operations[0].state, OperationState.FAILED)
+                self.runner.run.assert_not_called()
+        services, reader, request = self.windows_verification(exact="9.0")
+        self.assertFalse(services.planner.preview((request,)).plan.ready)
+
+    def test_verification_only_reader_cannot_authorize_mutations_even_without_policy(
+        self,
+    ):
+        services, reader, request = self.windows_verification()
+        planner = Planner(
+            services.catalog, services.host, (), verification_readers=(reader,)
+        )
+        for action in (
+            OperationAction.INSTALL,
+            OperationAction.UPGRADE,
+            OperationAction.UNINSTALL,
+        ):
+            self.assertFalse(
+                planner.preview((replace(request, action=action),)).plan.ready
+            )
+        self.runner.run.assert_not_called()
+        with self.assertRaises(ValueError):
+            Planner(services.catalog, host("macos"), (), verification_readers=(reader,))
+        with self.assertRaises(ValueError):
+            OperationService((), self.runner, verification_readers=(reader, reader))
+
+    def test_verification_reader_cancellation_and_failure_do_not_report_success(self):
+        services, reader, request = self.windows_verification()
+        plan = services.planner.preview((request,))
+        for code in (ErrorCode.TIMEOUT, ErrorCode.COMMAND_FAILED, ErrorCode.CANCELLED):
+            reader.inventory.side_effect = AdapterError(code, "Read failed.")
+            report = services.operations.execute(plan)
+            self.assertNotEqual(report.operations[0].state, OperationState.SUCCEEDED)
+        cancel = Event()
+        cancel.set()
+        report = services.operations.execute(plan, cancel=cancel)
+        self.assertEqual(report.operations[0].state, OperationState.CANCELLED)
+
+    def test_rpm_aliases_respect_architecture_and_reject_ambiguous_identity(self):
+        adapter = self.adapter(host(distro="fedora"), "dnf")
+        self.runner.run.return_value = self.result(
+            "git\t0:2.50-1\tx86_64\ngit\t0:2.49-1\ti686\nother\t0:1-1\ti686\n"
+        )
+        inventory = ReadOnlyInventory(adapter, self.runner).inventory()
+        self.assertEqual(inventory.get("git").native_id, "git.x86_64")
+        self.assertIsNone(inventory.get("other"))
+        self.runner.run.return_value = self.result(
+            "git\t0:2.50-1\tx86_64\ngit\t0:2.50-1\tnoarch\n"
+        )
+        self.assertIsNone(
+            ReadOnlyInventory(adapter, self.runner).inventory().get("git")
+        )
+
+    def test_flatpak_alias_requires_user_stable_matching_architecture_and_origin(self):
+        adapter = self.adapter(host(distro="arch"), "flatpak")
+        for arch, branch, origin, installation in [
+            ("x86_64", "stable", "flathub", "user"),
+            ("x86_64", "beta", "flathub", "user"),
+            ("aarch64", "stable", "flathub", "user"),
+            ("x86_64", "stable", "other", "user"),
+            ("x86_64", "stable", "flathub", "system"),
+        ]:
+            self.runner.run.return_value = self.result(
+                f"app/org.example.App/{arch}/{branch}\t1\t{origin}\t{installation}\n"
+            )
+            inventory = ReadOnlyInventory(adapter, self.runner).inventory()
+            expected = (arch, branch, origin, installation) == (
+                "x86_64",
+                "stable",
+                "flathub",
+                "user",
+            )
+            self.assertEqual(inventory.get("org.example.App") is not None, expected)
+
+    def test_scoop_alias_requires_user_scope_and_reviewed_configured_bucket(self):
+        adapter = self.adapter(host("windows"), "scoop")
+        for remote, info, allowed in [
+            ("https://github.com/ScoopInstaller/Main.git", "", True),
+            ("https://example.org/other", "", False),
+            ("https://github.com/ScoopInstaller/Main", "Global install", False),
+        ]:
+            self.runner.run.return_value = self.result(
+                json.dumps(
+                    {
+                        "buckets": [{"Name": "main", "Source": remote}],
+                        "apps": [
+                            {
+                                "Name": "git",
+                                "Source": "main",
+                                "Version": "2.50",
+                                "Info": info,
+                            }
+                        ],
+                    }
+                )
+            )
+            installed = ReadOnlyInventory(adapter, self.runner).inventory().get("git")
+            self.assertEqual(installed is not None, allowed)
+            if installed:
+                self.assertEqual(installed.source_id, "scoop-main")
+
+    def test_path_observation_is_not_native_verification_evidence(self):
+        from models.inventory import Detection
+
+        services, reader, request = self.windows_verification()
+        reader.inventory.return_value = Inventory("winget", ())
+        plan = services.planner.preview(
+            (request,),
+            observations=(Detection("git", "git", True, "git version 2.50"),),
+        )
+        self.assertFalse(plan.plan.ready)
+        self.assertIn("not installed", plan.plan.issues[0].message)
+
+    def test_interrupted_verification_can_be_inspected_without_mutation_inspector(self):
+        from models.lifecycle import LifecycleState
+        from persistence.store import StateStore
+        from runtimes.service import RuntimeService
+        from services.lifecycle import RecoveryService
+
+        services, reader, request = self.windows_verification(exact="2.50")
+        report = services.operations.execute(services.planner.preview((request,)))
+        record = replace(
+            report.lifecycle[0],
+            state=LifecycleState.INTERRUPTED,
+            phase=LifecycleState.VERIFYING,
+            finished_at=None,
+            verification="unknown",
+        )
+        store = StateStore(self.root / "verify.sqlite3")
+        self.addCleanup(store.close)
+        store.save_lifecycle(record)
+        recovery = RecoveryService(
+            store,
+            services.host,
+            (),
+            RuntimeService(services.host, self.runner),
+            verification_readers=(reader,),
+        )
+        observed = recovery.inspect(record)
+        self.assertNotEqual(observed.verification, "unavailable")
+        self.assertFalse(recovery.reconcile(observed, confirmed=True).needs_recovery)

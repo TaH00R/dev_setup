@@ -20,6 +20,8 @@ results from working sources.
 Read-only inventory sources are separate from operation inspectors. Adding a
 reader does not enable unqualified package installation, upgrades or removal.
 Existing native qualification and consent requirements remain in effect.
+The explicit [verification path](verification.md) can use these readers for
+read-only identity/version checks; it cannot authorize native transactions.
 
 ## Interpreting results
 

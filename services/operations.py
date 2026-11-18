@@ -21,7 +21,7 @@ from system.runner import CommandRunner
 
 from .coordination import access
 from .events import EventBus, publish_operation
-from .inventory import Inspector
+from .inventory import Inspector, InventoryReader
 from .lifecycle import LifecycleStore, MemoryLifecycleStore, package_run
 from .planning import backend_action
 from .records import (
@@ -44,8 +44,12 @@ class OperationService:
         *,
         events: EventBus | None = None,
         mutation_policy: MutationPolicy | None = None,
+        verification_readers: tuple[InventoryReader, ...] = (),
     ) -> None:
         self.inspectors = {i.adapter.id: i for i in inspectors}
+        self.verification_readers = {i.adapter.id: i for i in verification_readers}
+        if len(self.verification_readers) != len(verification_readers):
+            raise ValueError("verification readers must be unique")
         if len(self.inspectors) != len(inspectors):
             raise ValueError("operation inspectors must be unique")
         self.runner = runner
@@ -165,7 +169,7 @@ class OperationService:
                 operation = operation.advance(state, at=timestamp, result=result)
                 emit(operation)
 
-            def installed_now(inspector: Inspector) -> InstalledPackage | None:
+            def installed_now(inspector: InventoryReader) -> InstalledPackage | None:
                 snapshot = inspector.inventory(cancel)
                 if snapshot.backend != item.spec.backend:
                     raise AdapterError(
@@ -202,10 +206,10 @@ class OperationService:
                     if reason:
                         raise AdapterError(ErrorCode.UNSUPPORTED_OPERATION, reason)
                     inspector = self.inspectors.get(item.spec.backend)
-                    if (
-                        inspector is None
-                        or inspector.adapter.host != reviewed.plan.platform
-                    ):
+                    reader: InventoryReader | None = inspector
+                    if reader is None and item.action == OperationAction.VERIFY:
+                        reader = self.verification_readers.get(item.spec.backend)
+                    if reader is None or reader.adapter.host != reviewed.plan.platform:
                         raise AdapterError(
                             ErrorCode.UNSUPPORTED_PLATFORM,
                             "Reviewed backend/platform is unavailable to this executor.",
@@ -217,7 +221,7 @@ class OperationService:
                             "A required dependency did not succeed; no command ran.",
                         )
                     else:
-                        current = installed_now(inspector)
+                        current = installed_now(reader)
                         if item.skip_reason:
                             if current != prepared.installed:
                                 raise AdapterError(
@@ -242,6 +246,11 @@ class OperationService:
                                 "Native package identity and requested version verified; service health is not checked.",
                             )
                         else:
+                            if inspector is None:
+                                raise AdapterError(
+                                    ErrorCode.UNSUPPORTED_OPERATION,
+                                    "Read-only inventory cannot authorize native changes.",
+                                )
                             review = prepared.review
                             command = prepared.command
                             if review is None or command is None:

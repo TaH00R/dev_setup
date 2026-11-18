@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-11-19",
+  "status": "read_only_native_verification_implemented",
+  "unit_tests": 586,
+  "unit_skipped": 3,
+  "terminal_tests": 20,
+  "native_winget_git": {
+    "plan_ready": true,
+    "prepared_mutation_commands": 0,
+    "execution": "succeeded",
+    "inventory_refreshed_during_execution": true
+  },
+  "native_linux_inventory": {
+    "apt": 92,
+    "pacman": 137,
+    "dnf": 142,
+    "zypper": 119,
+    "apk": 23
+  },
+  "native_linux_identity_checks_passed": true,
+  "native_mutation_qualification_complete": false,
+  "native_execution_pending": [
+    "macOS Homebrew",
+    "Scoop",
+    "Flatpak"
+  ],
+  "artifact": {
+    "version": "0.1.0.dev0",
+    "os": "windows",
+    "architecture": "x86_64",
+    "filename": "DevSetup-0.1.0.dev0-windows-x86_64.zip",
+    "size": 21303284,
+    "sha256": "b28b409b7e918fd37be6a4a87fc279a639edb7cd9bfd6287925a8f0b0008a47e",
+    "signed": false,
+    "qualification": "extracted-bundle-no-python-on-path",
+    "passed": true,
+    "clean_machine": false,
+    "checks": [
+      "version",
+      "catalog",
+      "self-check",
+      "terminal-smoke"
+    ]
+  },
+  "package_installations_during_checks": false,
+  "note": "Local Windows and disposable Linux read-only evidence. No clean-machine or native mutation qualification is claimed."
+}

@@ -17,7 +17,7 @@ from system.coordination import NativeCoordinator
 from system.identity import IdentityError, bind
 
 from .coordination import access
-from .inventory import Inspector
+from .inventory import Inspector, InventoryReader
 from .records import PackageRequest, PreparedItem, ReviewedPlan
 from .support import MutationPolicy
 
@@ -34,12 +34,20 @@ class Planner:
         inspectors: tuple[Inspector, ...],
         *,
         mutation_policy: MutationPolicy | None = None,
+        verification_readers: tuple[InventoryReader, ...] = (),
     ) -> None:
         self.catalog = catalog
         self.mutation_policy = mutation_policy
         self.host = host
         self.coordinator = NativeCoordinator()
         self.inspectors = {i.adapter.id: i for i in inspectors}
+        self.verification_readers = {i.adapter.id: i for i in verification_readers}
+        if len(self.verification_readers) != len(verification_readers) or any(
+            i.adapter.host != host for i in verification_readers
+        ):
+            raise ValueError(
+                "verification readers must be unique and match the target platform"
+            )
         if len(self.inspectors) != len(inspectors) or any(
             i.adapter.host != host for i in inspectors
         ):
@@ -68,7 +76,7 @@ class Planner:
         selections: dict[str, tuple[Package, PackageRequest, InstallSpec]] = {}
         ordered: list[str] = []
         visiting: set[str] = set()
-        snapshots: dict[str, Inventory] = {}
+        snapshots: dict[tuple[str, bool], Inventory] = {}
         explicit: dict[str, PackageRequest] = {}
 
         def issue(code: ErrorCode, message: str) -> None:
@@ -76,21 +84,24 @@ class Planner:
             if error not in issues:
                 issues.append(error)
 
-        def inventory(backend: str) -> Inventory:
-            if backend not in snapshots:
-                inspector = self.inspectors.get(backend)
-                if inspector is None:
+        def inventory(backend: str, *, verification: bool = False) -> Inventory:
+            key = (backend, verification)
+            if key not in snapshots:
+                reader: InventoryReader | None = self.inspectors.get(backend)
+                if reader is None and verification:
+                    reader = self.verification_readers.get(backend)
+                if reader is None:
                     raise AdapterError(
                         ErrorCode.UNSUPPORTED_OPERATION,
                         "This backend has no reviewed inventory/transaction inspector yet.",
                     )
-                snapshots[backend] = inspector.inventory(cancel)
-                if snapshots[backend].backend != backend:
+                snapshots[key] = reader.inventory(cancel)
+                if snapshots[key].backend != backend:
                     raise AdapterError(
                         ErrorCode.VERIFICATION_FAILED,
                         "Inventory backend identity does not match the selection.",
                     )
-            return snapshots[backend]
+            return snapshots[key]
 
         for request in requests:
             if request.package_id in explicit:
@@ -225,12 +236,17 @@ class Planner:
             package, request, spec = selections[package_id]
             try:
                 inspector = self.inspectors.get(spec.backend)
-                if inspector is None:
+                if inspector is None and not (
+                    request.action == OperationAction.VERIFY
+                    and spec.backend in self.verification_readers
+                ):
                     raise AdapterError(
                         ErrorCode.UNSUPPORTED_OPERATION,
                         "This backend needs a reviewed inspection implementation before orchestration.",
                     )
-                snapshot = inventory(spec.backend)
+                snapshot = inventory(
+                    spec.backend, verification=request.action == OperationAction.VERIFY
+                )
                 installed = snapshot.get(spec.native_id)
                 if (
                     installed
@@ -291,6 +307,11 @@ class Planner:
                 review = None
                 changes: tuple[str, ...] = ()
                 if skip is None and request.action != OperationAction.VERIFY:
+                    if inspector is None:
+                        raise AdapterError(
+                            ErrorCode.UNSUPPORTED_OPERATION,
+                            "Read-only inventory cannot authorize native changes.",
+                        )
                     action = backend_action(request.action)
                     # Validate the user's selection before read-only candidate resolution.
                     inspector.adapter.build(action, spec=spec)
@@ -351,6 +372,17 @@ class Planner:
                     raise AdapterError(
                         ErrorCode.VERSION_MISMATCH,
                         "Installed native version differs from the verification request.",
+                    )
+                if request.action == OperationAction.VERIFY:
+                    changes = (
+                        "Read-only check: refresh native inventory and match the selected package identity and requested exact version.",
+                        "Installed versions observed: "
+                        + (
+                            ", ".join(installed.versions)
+                            if installed and installed.versions
+                            else "unknown"
+                        ),
+                        "Inventory does not prove historical download provenance, repository authenticity or service health.",
                     )
                 deps = (
                     tuple(d.package_id for d in package.dependencies)

@@ -55,6 +55,7 @@ class Session:
             self.services.host,
             self.services.inspectors,
             self.runtimes,
+            verification_readers=self.services.verification_readers,
         )
 
     def records(self) -> tuple[LifecycleRecord, ...]:

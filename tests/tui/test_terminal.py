@@ -448,3 +448,50 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         await self.idle()
         self.assertEqual(len(self.fixture.mutations), count)
         self.assertEqual(self.app.session.history[0].state, "succeeded")
+
+    async def test_windows_verify_button_uses_read_only_reader_and_persists_result(
+        self,
+    ):
+        from models.platform import Architecture, OperatingSystem, Platform
+        from package_managers.inventory import ReadOnlyInventory
+        from package_managers.winget import WinGet
+        from services.catalog.loader import load_catalog
+        from services.catalog.service import CatalogService
+
+        adapter = WinGet(
+            Platform(OperatingSystem.WINDOWS, Architecture.X86_64),
+            find=lambda name: str(self.root / name),
+        )
+        reader = mock.create_autospec(ReadOnlyInventory, instance=True)
+        reader.adapter = adapter
+        reader.inventory.return_value = Inventory(
+            "winget", (InstalledPackage("Git.Git", ("2.50",)),)
+        )
+        services = DesktopServices(
+            CatalogService(load_catalog()),
+            adapter.host,
+            (adapter,),
+            (),
+            self.fixture.runner,
+            verification_readers=(reader,),
+        )
+        services.operations.lifecycle_store = self.app.session.store
+        self.app.services = services
+        self.app.session.services = services
+        self.app.selection = None
+        self.app.navigate("Explore")
+        self.app._render_search(services.discovery.initial("", enabled=False))
+        table = self.app.query_one("#catalog", DataTable)
+        table.move_cursor(row=table.get_row_index("p-git"))
+        await self.pilot.pause()
+        self.app.query_one("#package-version", Input).value = "2.50"
+        await self.click("#verify")
+        await self.idle()
+        self.assertIsInstance(self.app.screen, Review)
+        await self.consent()
+        await self.idle()
+        self.assertEqual(self.app.session.history[0].action, "verify")
+        self.assertEqual(self.app.session.history[0].state, "succeeded")
+        self.assertEqual(reader.inventory.call_count, 2)
+        self.fixture.runner.run.assert_not_called()
+        self.assertFalse(services.inspectors)

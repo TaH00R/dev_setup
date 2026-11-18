@@ -7,7 +7,7 @@ Malformed, failed or truncated reads are errors, never empty installation eviden
 import json
 import re
 import tempfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import replace
 from pathlib import Path
 from threading import Event
@@ -15,6 +15,7 @@ from typing import Any
 
 from models.errors import ErrorCode
 from models.inventory import InstalledPackage, Inventory
+from models.platform import Architecture
 from system.commands import Command
 from system.runner import CommandRunner
 
@@ -81,6 +82,31 @@ def records(backend: str, rows: list[tuple[str, str | None]]) -> Inventory:
         tuple(
             InstalledPackage(name, tuple(versions))
             for name, versions in sorted(grouped.items())
+        ),
+    )
+
+
+def aliases(
+    snapshot: Inventory,
+    candidates: dict[str, str],
+    sources: dict[str, str] | None = None,
+) -> Inventory:
+    """Only one unambiguous eligible record can satisfy a catalog's plain ID."""
+    counts = Counter(candidates.values())
+    native_ids = {p.native_id for p in snapshot.packages}
+    return Inventory(
+        snapshot.backend,
+        tuple(
+            replace(
+                package,
+                aliases=(candidates[package.native_id],)
+                if package.native_id in candidates
+                and counts[candidates[package.native_id]] == 1
+                and candidates[package.native_id] not in native_ids
+                else (),
+                source_id=(sources or {}).get(package.native_id, package.source_id),
+            )
+            for package in snapshot.packages
         ),
     )
 
@@ -156,6 +182,15 @@ class ReadOnlyInventory(NativeInspector):
                 self.read(replace(command, argv=tuple(arguments)), cancel)
             )
             rows = []
+            candidates: dict[str, str] = {}
+            sources: dict[str, str] = {}
+            configured = {}
+            for raw in array(data.get("buckets", [])):
+                bucket = object_value(raw)
+                name = text(bucket.get("Name"))
+                if name in configured:
+                    raise invalid()
+                configured[name] = text(bucket.get("Source"))
             for raw in array(data.get("apps")):
                 package = object_value(raw)
                 # Keep arbitrary bucket names as display data, never catalog sources.
@@ -171,7 +206,16 @@ class ReadOnlyInventory(NativeInspector):
                 rows.append(
                     (f"{origin}/{name} [{scope}]", text(package.get("Version")))
                 )
-            return records(backend, rows)
+                expected = {
+                    "main": "https://github.com/ScoopInstaller/Main",
+                    "extras": "https://github.com/ScoopInstaller/Extras",
+                }.get(origin)
+                remote = configured.get(origin, "").rstrip("/").removesuffix(".git")
+                if scope == "user" and expected and remote.lower() == expected.lower():
+                    identity = f"{origin}/{name} [{scope}]"
+                    candidates[identity] = name
+                    sources[identity] = "scoop-" + origin
+            return aliases(records(backend, rows), candidates, sources)
         if backend in {"dnf", "zypper"}:
             # Both use the local RPM database; no repository refresh/plugins needed.
             rpm = self.adapter.find("rpm")
@@ -193,10 +237,18 @@ class ReadOnlyInventory(NativeInspector):
             )
             output = self.read(query, cancel)
             rows = []
+            candidates = {}
+            expected_arch = (
+                "x86_64"
+                if self.adapter.host.architecture == Architecture.X86_64
+                else "aarch64"
+            )
             for line in output.splitlines():
                 name, version, arch = line.split("\t")
                 rows.append((f"{text(name)}.{text(arch)}", text(version)))
-            return records(backend, rows)
+                if arch in {expected_arch, "noarch"}:
+                    candidates[f"{name}.{arch}"] = name
+            return aliases(records(backend, rows), candidates)
         if backend == "pacman":
             output = self.read(command, cancel)
             rows = []
@@ -229,6 +281,12 @@ class ReadOnlyInventory(NativeInspector):
                 ),
             )
             rows = []
+            candidates = {}
+            expected_arch = (
+                "x86_64"
+                if self.adapter.host.architecture == Architecture.X86_64
+                else "aarch64"
+            )
             for line in self.read(query, cancel).splitlines():
                 reference, version, origin, installation = line.split("\t")
                 rows.append(
@@ -237,7 +295,16 @@ class ReadOnlyInventory(NativeInspector):
                         version or None,
                     )
                 )
-            return records(backend, rows)
+                parts = reference.removeprefix("app/").split("/")
+                if len(parts) != 3:
+                    raise invalid()
+                if (
+                    parts[1:] == [expected_arch, "stable"]
+                    and installation == "user"
+                    and origin == "flathub"
+                ):
+                    candidates[rows[-1][0]] = parts[0]
+            return aliases(records(backend, rows), candidates)
         raise AdapterError(
             ErrorCode.UNSUPPORTED_OPERATION,
             "No read-only inventory reader is registered for this backend.",

@@ -104,6 +104,14 @@ class NativeInventoryTests(unittest.TestCase):
             )
             inventory = reader.inventory(Event())
             self.assertTrue(inventory.packages)
+            native_name = {
+                "apt": "apt",
+                "pacman": "pacman",
+                "dnf": "rpm",
+                "zypper": "rpm",
+                "apk": "apk-tools",
+            }[backend]
+            self.assertIsNotNone(inventory.get(native_name))
             self.assertTrue(
                 all(
                     not call.args[0].requires_consent

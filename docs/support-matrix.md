@@ -40,7 +40,7 @@ details and blocked-plan explanations.
 | --- | --- | --- | --- | --- |
 | APT, reviewed Ubuntu 24.04 mappings | Implemented | Implemented | Root Ubuntu x86_64 smoke, Git upgrade, download cancellation/recovery, controlled verification failure, origin/URL/key-drift rejection, fresh-index authentication and cached/signed-release tampering rejection observed | Disabled; remaining native qualification gates pending |
 | Homebrew core/cask, reviewed macOS ARM64 mappings | Implemented | Implemented | Implemented with mocked evidence | Disabled; native qualification pending for each source/action |
-| WinGet, Scoop, pacman, DNF, zypper, apk, Flatpak | Implemented where declared below | Read-only inventory implemented; live discovery where a provider exists | Not enabled | Disabled |
+| WinGet, Scoop, pacman, DNF, zypper, apk, Flatpak | Implemented where declared below | Read-only inventory implemented; live discovery where a provider exists | Read-only identity/version verification implemented; transaction review not enabled | Disabled |
 | Chocolatey, MacPorts, Snap | Deferred | Deferred | Deferred | Disabled |
 
 `DesktopServices` requires qualification by default and supplies the same policy

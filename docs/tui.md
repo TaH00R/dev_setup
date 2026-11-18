@@ -39,6 +39,8 @@ inventory on each listed backend and Windows registered applications. PATH-detec
 catalog tools appear as executable observations, with unknown ownership. Refresh
 errors remain visible on Installed without hiding results from working sources.
 See [inventory coverage](inventory.md) for sources and limitations.
+Explore's Verify action uses [fresh native inventory](verification.md), including
+WinGet and the other inventory readers, without enabling package mutations.
 
 ## Queue, history and recovery
 

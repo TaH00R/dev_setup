@@ -22,11 +22,13 @@ from system.runner import CommandRunner
 from .coordination import access
 
 
-class Inspector(Protocol):
+class InventoryReader(Protocol):
     adapter: PackageManager
 
     def inventory(self, cancel: Event | None = None) -> Inventory: ...
 
+
+class Inspector(InventoryReader, Protocol):
     def review(
         self, spec: InstallSpec, action: OperationAction, cancel: Event | None = None
     ) -> NativeReview: ...

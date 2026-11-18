@@ -64,6 +64,8 @@ creating a menu item alone does not satisfy these acceptance criteria.
    WinGet/Scoop. Read-only inventory is now implemented for all existing backends,
    with independent executable detection and Windows application registration;
    this does not enable install/remove/update operations.
+   Read-only native verification is now wired independently, including WinGet;
+   native transaction review and mutation qualification remain unfinished.
 2. Complete combined queue recovery/retry and full package metadata presentation.
 3. Complete portable environment composition, project configuration and drift checks.
 4. Expand discovery/providers and curated catalog only with verified mappings.
@@ -128,3 +130,22 @@ passed. Native Windows inventory and five disposable Linux database checks passe
 The rebuilt/extracted Windows executable passed standalone checks with PATH empty
 and displayed installed tools in a real terminal. See
 [the evidence record](docs/evidence/inventory-2026-11-18.json).
+
+## Native verification follow-up (2026-11-19)
+
+- [x] Connect read-only inventory readers to verification previews and execution
+  without registering them as native transaction inspectors.
+- [x] Re-read inventory on execution, enforce exact-version requests and reject
+  disappearance, source/backend mismatch and incomplete or failed reads.
+- [x] Add architecture-aware RPM, scoped Flatpak and reviewed-bucket Scoop aliases;
+  keep ambiguous/foreign-scope records from satisfying catalog identities.
+- [x] Show observed/requested versions and verification limits; persist results and
+  allow inspection of interrupted read-only work without enabling mutations.
+- [x] Test the actual Windows Verify control, core safeguards and native WinGet
+  verification; retain disposable Linux checks and rebuild the standalone preview.
+
+Validation: 586 tests run, three skipped, including 20 terminal tests. Ruff,
+formatting and mypy (Windows/Linux targets) passed. Real WinGet verification of
+Git succeeded without prepared mutation commands. Native transaction planning,
+installation, upgrades and removal remain the next unfinished package workflow.
+See [verification behavior](docs/verification.md).
