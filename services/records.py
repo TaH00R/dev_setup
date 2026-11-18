@@ -9,7 +9,14 @@ from models.inventory import InstalledPackage, NativeReview
 from models.lifecycle import LifecycleRecord, PlanOutcome, aggregate
 from models.operations import Operation
 from models.package import PackageVersion
-from models.planning import InstallPlan, OperationAction, aware_timestamp, utc_now
+from models.planning import (
+    CommandPreview,
+    InstallPlan,
+    OperationAction,
+    aware_timestamp,
+    utc_now,
+)
+from models.specs import InstallSpec, PrivilegeRequirement
 from system.commands import Command
 
 
@@ -37,6 +44,19 @@ class PreparedItem:
     command: Command | None
     installed: InstalledPackage | None
     review: NativeReview | None
+
+
+@dataclass(frozen=True)
+class TransactionInspection:
+    """Display-only transaction evidence. It contains no executable command."""
+
+    request: PackageRequest
+    spec: InstallSpec
+    installed: InstalledPackage | None
+    review: NativeReview
+    command: CommandPreview
+    privilege: PrivilegeRequirement
+    qualification_reason: str | None
 
 
 @dataclass(frozen=True)

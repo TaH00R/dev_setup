@@ -23,6 +23,8 @@ def create_services() -> DesktopServices:
     )
     from package_managers.inventory import ReadOnlyInventory
     from package_managers.registry import adapters_for
+    from package_managers.winget import WinGet
+    from package_managers.winget_inspection import WinGetInspector
 
     host = detect_platform()
     runner = CommandRunner()
@@ -39,6 +41,9 @@ def create_services() -> DesktopServices:
         elif isinstance(adapter, Homebrew):
             inspectors.append(HomebrewInspector(adapter, runner))
             reader = HomebrewInspector(adapter, inventory_runner)
+        elif isinstance(adapter, WinGet):
+            reader = WinGetInspector(adapter, inventory_runner)
+            inspectors.append(reader)
         else:
             reader = ReadOnlyInventory(adapter, inventory_runner)
             verification_readers.append(reader)

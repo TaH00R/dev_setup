@@ -41,6 +41,9 @@ errors remain visible on Installed without hiding results from working sources.
 See [inventory coverage](inventory.md) for sources and limitations.
 Explore's Verify action uses [fresh native inventory](verification.md), including
 WinGet and the other inventory readers, without enabling package mutations.
+Explore also offers [native transaction inspection](transaction-inspection.md)
+for WinGet and the existing APT/Homebrew inspectors. This displays candidate,
+installer and command evidence with execution disabled.
 
 ## Queue, history and recovery
 

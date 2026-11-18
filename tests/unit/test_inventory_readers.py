@@ -232,7 +232,7 @@ class InventoryReaderTests(unittest.TestCase):
             with self.assertRaises(AdapterError):
                 parse_json(output)
 
-    def test_all_platforms_register_native_sources_without_mutation_inspectors(self):
+    def test_all_platforms_register_inventory_and_reviewed_transaction_inspectors(self):
         for target, expected in [
             (host("windows"), {"winget", "scoop", "windows-registry"}),
             (host("macos"), {"homebrew"}),
@@ -256,7 +256,9 @@ class InventoryReaderTests(unittest.TestCase):
                     {s.backend for s in services.inventory.sources}, expected
                 )
                 if target.os == OperatingSystem.WINDOWS:
-                    self.assertEqual(services.inspectors, ())
+                    self.assertEqual(
+                        tuple(i.adapter.id for i in services.inspectors), ("winget",)
+                    )
 
     def test_detection_runs_without_any_inventory_reader(self):
         packages = load_catalog()

@@ -56,6 +56,17 @@ def pages() -> ComposeResult:
             yield Button("Add removal", id="add-uninstall", variant="warning")
             yield Button("Verify", id="verify")
         yield Button("Review combined plan", id="preview", variant="primary")
+        yield Select(
+            [
+                ("Inspect installation", "install"),
+                ("Inspect upgrade", "upgrade"),
+                ("Inspect removal", "uninstall"),
+            ],
+            value="install",
+            allow_blank=False,
+            id="inspect-action",
+        )
+        yield Button("Inspect native transaction", id="inspect-transaction")
     with VerticalScroll(id="installed"):
         yield Button("Refresh installed tools", id="refresh-installed")
         yield Static("", id="inventory-status", markup=False)

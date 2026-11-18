@@ -3,7 +3,30 @@
 from models.environment import ConfigPlan, RuntimePlan
 from models.planning import OperationAction
 from models.specs import PrivilegeRequirement
-from services.records import ReviewedPlan
+from services.records import ReviewedPlan, TransactionInspection
+
+
+def transaction_inspection(value: TransactionInspection) -> str:
+    return "\n".join(
+        (
+            f"Native {value.request.action.value} inspection: {value.request.package_id}",
+            f"Source: {value.spec.source.id} ({value.spec.source.url})",
+            f"Backend: {value.spec.backend} / Native ID: {value.spec.native_id}",
+            "Installed: "
+            + (
+                ", ".join(value.installed.versions)
+                if value.installed
+                else "not installed"
+            ),
+            "Candidate: " + (value.review.version or "not applicable"),
+            "Planned command: " + repr(value.command.display_args),
+            "Privileges: " + value.privilege.value,
+            *value.review.changes,
+            value.qualification_reason
+            or "Use the combined queue for a separately reviewed execution plan.",
+            "Inspection only: no installer was downloaded or executed. This is not a dependency/conflict-resolved installation plan and grants no consent.",
+        )
+    )
 
 
 def package_review(plan: ReviewedPlan) -> tuple[str, bool]:

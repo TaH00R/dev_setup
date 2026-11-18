@@ -149,3 +149,26 @@ formatting and mypy (Windows/Linux targets) passed. Real WinGet verification of
 Git succeeded without prepared mutation commands. Native transaction planning,
 installation, upgrades and removal remain the next unfinished package workflow.
 See [verification behavior](docs/verification.md).
+
+## WinGet transaction inspection (2026-11-19)
+
+- [x] Add a native WinGet transaction inspector with pinned source identity/type,
+  exact candidate version, installer type/HTTPS URL/SHA-256 and metadata fingerprint.
+- [x] Inspect removal using an unambiguous installed version; reject absent
+  upgrade/removal requests and incomplete, ambiguous, localized or failed reads.
+- [x] Expose display-only inspection in Explore, including planned command and
+  privileges, without granting consent or preparing an executable UI plan.
+- [x] Test source/candidate/metadata drift and prevention of installation dispatch;
+  check real native Git install/upgrade/removal inspection without changing tools.
+- [ ] Qualify Windows mutations in disposable environments with native elevation,
+  installer/dependency effects, failure/cancellation and post-install verification.
+- [ ] Add reviewed Scoop transaction inspection and equivalent backend scopes.
+
+See [transaction inspection](docs/transaction-inspection.md). Native production
+mutations remain blocked; inspection evidence does not automatically enable them.
+
+Validation for transaction inspection: 594 tests run, three skipped, including
+21 terminal tests. Ruff, formatting and Windows/Linux mypy targets passed. Native
+Git inspections for install, upgrade and removal passed. The rebuilt/extracted
+Windows preview passed all four standalone checks with PATH empty. See
+[the evidence record](docs/evidence/transaction-inspection-2026-11-19.json).

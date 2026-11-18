@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-11-19",
+  "status": "winget_read_only_transaction_inspection_implemented",
+  "unit_tests": 594,
+  "unit_skipped": 3,
+  "terminal_tests": 21,
+  "native_winget_git": {
+    "source_configuration_validated": true,
+    "install_inspection": "passed",
+    "upgrade_inspection": "passed",
+    "removal_inspection": "passed",
+    "candidate_version": "2.56.0.4",
+    "installer_url_and_sha256_inspected": true,
+    "production_upgrade_plan_blocked": true
+  },
+  "inspection_returns_executable_command": false,
+  "native_package_mutations_qualified": false,
+  "package_installations_during_checks": false,
+  "current_supported_metadata_layout": "English WinGet show output; unsupported/localized formats are refused",
+  "artifact": {
+    "version": "0.1.0.dev0",
+    "os": "windows",
+    "architecture": "x86_64",
+    "filename": "DevSetup-0.1.0.dev0-windows-x86_64.zip",
+    "size": 21311810,
+    "sha256": "649edd9dad0f847af7e0a3f5a66f97ed7d1adb6d080555c0cfa6b47ad369a949",
+    "signed": false,
+    "qualification": "extracted-bundle-no-python-on-path",
+    "passed": true,
+    "clean_machine": false,
+    "checks": [
+      "version",
+      "catalog",
+      "self-check",
+      "terminal-smoke"
+    ]
+  },
+  "limitations": [
+    "No disposable Windows mutation/elevation/cancellation qualification yet",
+    "No Scoop transaction inspector yet",
+    "No clean-machine or signed release qualification claimed"
+  ]
+}

@@ -26,6 +26,7 @@ from services.environments import preview_manifest
 from services.records import PackageRequest
 from services.updates import UpdateService
 
+from .presentation import transaction_inspection
 from .review import plain
 
 if TYPE_CHECKING:
@@ -39,6 +40,19 @@ class Actions:
     def handle(self, action: str) -> None:
         if action in {"refresh", "refresh-installed"}:
             self.app.action_refresh()
+        elif action == "inspect-transaction":
+            selected = self.app.query_one("#inspect-action", Select).value
+            request = self.app._request(OperationAction(str(selected)))
+            self.app.run_job(
+                "Inspect native transaction",
+                lambda cancel: self.app.services.inspect_transaction(request, cancel),
+                lambda value: self.app._show_review(
+                    "Native transaction inspection",
+                    transaction_inspection(value),
+                    lambda decision: None,
+                    ready=False,
+                ),
+            )
         elif action == "cancel":
             self.app.action_cancel()
         elif action.startswith("add-") or action == "verify":

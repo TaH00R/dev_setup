@@ -495,3 +495,23 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(reader.inventory.call_count, 2)
         self.fixture.runner.run.assert_not_called()
         self.assertFalse(services.inspectors)
+
+    async def test_native_transaction_inspection_is_display_only(self):
+        from textual.widgets import TextArea
+
+        self.app.navigate("Explore")
+        table = self.app.query_one("#catalog", DataTable)
+        table.move_cursor(row=table.get_row_index("p-git"))
+        await self.pilot.pause()
+        await self.click("#inspect-transaction")
+        await self.idle()
+        self.assertIsInstance(self.app.screen, Review)
+        body = self.app.screen.query_one("#review-text", TextArea).text
+        self.assertIn("Candidate: 2.0", body)
+        self.assertIn("Planned command:", body)
+        self.assertIn("Inspection only", body)
+        self.assertTrue(self.app.screen.query_one("#approve", Button).disabled)
+        self.assertTrue(self.app.screen.query_one("#consent", Checkbox).disabled)
+        await self.pilot.press("escape")
+        self.assertFalse(self.fixture.mutations)
+        self.assertFalse(self.app.session.history)

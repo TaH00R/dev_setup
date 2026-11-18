@@ -1,22 +1,30 @@
 """Desktop-facing application services. This module does not import Qt."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Event
 
+from models.errors import ErrorCode
 from models.inventory import InventoryReport
+from models.package import PackageVersion
 from models.planning import OperationAction
 from models.platform import Platform
 from models.specs import InstallSpec
-from package_managers.base import Availability, BackendAction, PackageManager
+from package_managers.base import (
+    AdapterError,
+    Availability,
+    BackendAction,
+    PackageManager,
+)
 from system.runner import CommandRunner
 
 from .catalog.service import CatalogService
+from .coordination import access
 from .discovery import DiscoveryService
 from .events import EventBus
 from .inventory import Inspector, InventoryReader, InventoryService, InventorySource
 from .operations import OperationService
 from .planning import Planner
-from .records import PackageRequest
+from .records import PackageRequest, TransactionInspection
 from .support import WorkflowSupport, pending_native_qualification, workflow_support
 
 
@@ -110,6 +118,108 @@ class DesktopServices:
             if action != OperationAction.VERIFY
             else False,
         )
+
+    def inspect_transaction(
+        self, request: PackageRequest, cancel: Event
+    ) -> TransactionInspection:
+        if request.action == OperationAction.VERIFY:
+            raise AdapterError(
+                ErrorCode.UNSUPPORTED_OPERATION,
+                "Use Verify for read-only installed-package verification.",
+            )
+        if cancel.is_set():
+            raise AdapterError(
+                ErrorCode.CANCELLED, "Transaction inspection was cancelled."
+            )
+        package = self.catalog.get(request.package_id)
+        matches = (
+            tuple(
+                spec
+                for spec in package.install_specs
+                if spec.support.supports(self.host)
+                and (request.backend is None or spec.backend == request.backend)
+                and (request.source_id is None or spec.source.id == request.source_id)
+            )
+            if package
+            else ()
+        )
+        if len(matches) != 1:
+            raise AdapterError(
+                ErrorCode.UNSUPPORTED_OPERATION,
+                "Select one exact compatible curated backend/source mapping.",
+            )
+        spec = matches[0]
+        if request.version:
+            if spec.version and spec.version != request.version:
+                raise AdapterError(
+                    ErrorCode.VERSION_MISMATCH,
+                    "Requested version conflicts with the catalog mapping.",
+                )
+            spec = replace(spec, version=request.version)
+        inspector = next(
+            (i for i in self.inspectors if i.adapter.id == spec.backend), None
+        )
+        if inspector is None:
+            raise AdapterError(
+                ErrorCode.UNSUPPORTED_OPERATION,
+                "Native transaction inspection is not implemented for this backend.",
+            )
+        with access(self.inventory.coordinator, cancel):
+            inventory = inspector.inventory(cancel)
+            if inventory.backend != spec.backend:
+                raise AdapterError(
+                    ErrorCode.VERIFICATION_FAILED,
+                    "Inventory backend does not match the selected mapping.",
+                )
+            installed = inventory.get(spec.native_id)
+            if (
+                request.action in {OperationAction.UPGRADE, OperationAction.UNINSTALL}
+                and installed is None
+            ):
+                raise AdapterError(
+                    ErrorCode.VERIFICATION_FAILED,
+                    "The selected native package is not installed.",
+                )
+            if installed and installed.source_id not in (None, spec.source.id):
+                raise AdapterError(
+                    ErrorCode.VERIFICATION_FAILED,
+                    "Installed source differs from the selected mapping.",
+                )
+            review = inspector.review(spec, request.action, cancel)
+            if cancel.is_set():
+                raise AdapterError(
+                    ErrorCode.CANCELLED, "Transaction inspection was cancelled."
+                )
+            if not review.changes:
+                raise AdapterError(
+                    ErrorCode.VERIFICATION_FAILED,
+                    "Native inspection did not describe transaction effects.",
+                )
+            if request.action != OperationAction.UNINSTALL:
+                if review.version is None or (
+                    spec.version and review.version != spec.version.value
+                ):
+                    raise AdapterError(
+                        ErrorCode.VERSION_MISMATCH,
+                        "Native candidate does not match the requested version.",
+                    )
+                if (
+                    BackendAction(request.action.value)
+                    in inspector.adapter.capabilities.version_selection
+                ):
+                    spec = replace(spec, version=PackageVersion(review.version))
+            command = inspector.adapter.build(
+                BackendAction(request.action.value), spec=spec
+            )
+            return TransactionInspection(
+                request,
+                spec,
+                installed,
+                review,
+                command.preview(),
+                command.privilege,
+                pending_native_qualification(spec, request.action),
+            )
 
     def action_reason(self, spec: InstallSpec, action: OperationAction) -> str | None:
         candidates: tuple[InventoryReader, ...] = self.inspectors

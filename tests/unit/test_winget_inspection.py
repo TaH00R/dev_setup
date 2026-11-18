@@ -1,0 +1,233 @@
+"""Native WinGet review contracts; no real packages, agreements or installations."""
+
+import json
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from threading import Event
+from unittest import mock
+
+from app.tui.presentation import transaction_inspection
+from models.errors import ErrorCode, OperationError
+from models.operations import OperationState
+from models.package import PackageVersion
+from models.planning import OperationAction, utc_now
+from models.platform import Architecture, OperatingSystem, Platform
+from package_managers.base import AdapterError
+from package_managers.winget import WinGet
+from package_managers.winget_inspection import WinGetInspector
+from services.catalog.loader import load_catalog
+from services.catalog.service import CatalogService
+from services.desktop import DesktopServices
+from services.records import PackageRequest, PlanConsent
+from system.commands import CommandResult
+from system.runner import CommandRunner
+
+SOURCE = {
+    "Name": "winget",
+    "Arg": "https://cdn.winget.microsoft.com/cache",
+    "Type": "Microsoft.PreIndexed.Package",
+    "Identifier": "Microsoft.Winget.Source_8wekyb3d8bbwe",
+    "Data": "Microsoft.Winget.Source_8wekyb3d8bbwe",
+    "TrustLevel": ["Trusted", "StoreOrigin"],
+}
+SHOW = """Found Git [Git.Git]
+Version: 2.50.0
+Publisher: Example vendor
+Description:
+  Version: this indented description is not a candidate version
+Installer:
+  Installer Type: inno
+  Installer Url: https://example.org/git.exe
+  Installer SHA256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  Dependencies:
+    Package Dependencies:
+      Example.Dependency
+"""
+
+
+class WinGetInspectionTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        (self.root / "winget.exe").write_bytes(b"Synthetic executable; never run")
+        self.adapter = WinGet(
+            Platform(OperatingSystem.WINDOWS, Architecture.X86_64),
+            find=lambda name: str(self.root / name),
+        )
+        self.runner = mock.create_autospec(CommandRunner, instance=True)
+        self.source = dict(SOURCE)
+        self.output = SHOW
+        self.installed = [{"PackageIdentifier": "Git.Git", "Version": "2.49.0"}]
+        self.truncated = False
+        self.read_error = None
+        self.commands = []
+
+        def run(command, **kwargs):
+            self.commands.append(command)
+            self.assertFalse(
+                command.requires_consent, "Inspection attempted a mutation"
+            )
+            args = command.argv
+            if args[1:3] == ("source", "export"):
+                output = json.dumps(self.source)
+            elif args[1] == "export":
+                path = Path(args[args.index("--output") + 1])
+                path.write_text(
+                    json.dumps({"Sources": [{"Packages": self.installed}]}),
+                    encoding="utf-8",
+                )
+                output = ""
+            elif args[1] == "show":
+                output = self.output
+            else:
+                self.fail("Unexpected native action")
+            return CommandResult(
+                command.preview(),
+                utc_now(),
+                utc_now(),
+                0,
+                output,
+                output_truncated=self.truncated,
+                error=self.read_error,
+            )
+
+        self.runner.run.side_effect = run
+        self.catalog = CatalogService(load_catalog())
+        self.spec = next(
+            s for s in self.catalog.get("git").install_specs if s.backend == "winget"
+        )
+        self.inspector = WinGetInspector(self.adapter, self.runner)
+        self.services = DesktopServices(
+            self.catalog,
+            self.adapter.host,
+            (self.adapter,),
+            (self.inspector,),
+            self.runner,
+        )
+
+    def test_inspection_has_source_installed_candidate_command_and_no_execution(self):
+        request = PackageRequest("git", OperationAction.UPGRADE, "winget", "winget")
+        value = self.services.inspect_transaction(request, Event())
+        self.assertEqual(value.review.version, "2.50.0")
+        self.assertEqual(value.installed.versions, ("2.49.0",))
+        self.assertIn("--version", value.command.display_args)
+        self.assertIn("2.50.0", value.command.display_args)
+        self.assertIn("awaiting native qualification", value.qualification_reason)
+        self.assertIn("Example.Dependency", transaction_inspection(value))
+        self.assertEqual(value.privilege.value, "native_prompt")
+        self.assertFalse(hasattr(value.command, "argv"))
+        self.assertFalse(self.services.planner.preview((request,)).plan.ready)
+        self.assertTrue(all(not command.mutates for command in self.commands))
+
+    def test_source_url_identity_type_and_trust_must_match(self):
+        for key, value in [
+            ("Arg", "https://example.org/cache"),
+            ("Identifier", "Other"),
+            ("Type", "Microsoft.Rest"),
+            ("Data", "Other"),
+            ("TrustLevel", []),
+            ("TrustLevel", [{}]),
+        ]:
+            with self.subTest(key=key, value=value):
+                self.source = {**SOURCE, key: value}
+                with self.assertRaises(AdapterError):
+                    self.inspector.review(self.spec, OperationAction.INSTALL)
+
+    def test_wrong_identity_locale_duplicate_version_installer_or_controls_are_rejected(
+        self,
+    ):
+        invalid = [
+            SHOW.replace("[Git.Git]", "[Other.Git]"),
+            SHOW.replace("Version: 2.50.0", "Versión: 2.50.0"),
+            SHOW + "Version: 2.51.0\n",
+            SHOW + "Installer:\n",
+            "\x1b[31m" + SHOW,
+            SHOW.replace("Installer SHA256: " + "a" * 64, "Installer SHA256: bad"),
+            SHOW.replace("https://example.org/git.exe", "http://example.org/git.exe"),
+            SHOW.replace(
+                "https://example.org/git.exe",
+                "https://user:password@example.org/git.exe",
+            ),
+        ]
+        for output in invalid:
+            with self.subTest(output=output[:40]):
+                self.output = output
+                with self.assertRaises(AdapterError):
+                    self.inspector.review(self.spec, OperationAction.INSTALL)
+
+    def test_exact_version_must_match_and_metadata_changes_change_fingerprint(self):
+        value = self.inspector.review(self.spec, OperationAction.INSTALL)
+        self.output = SHOW.replace("Example.Dependency", "Other.Dependency")
+        changed = self.inspector.review(self.spec, OperationAction.INSTALL)
+        self.assertNotEqual(value.fingerprint, changed.fingerprint)
+        with self.assertRaises(AdapterError):
+            self.inspector.review(
+                replace(self.spec, version=PackageVersion("9.0")),
+                OperationAction.INSTALL,
+            )
+
+    def test_removal_uses_one_installed_version_and_no_installer_lookup(self):
+        value = self.services.inspect_transaction(
+            PackageRequest("git", OperationAction.UNINSTALL, "winget", "winget"),
+            Event(),
+        )
+        self.assertIsNone(value.review.version)
+        self.assertTrue(all(command.argv[1] != "show" for command in self.commands))
+        self.installed = []
+        with self.assertRaises(AdapterError):
+            self.inspector.review(self.spec, OperationAction.UNINSTALL)
+        self.installed = [
+            {"PackageIdentifier": "Git.Git", "Version": "1"},
+            {"PackageIdentifier": "Git.Git", "Version": "2"},
+        ]
+        with self.assertRaises(AdapterError):
+            self.inspector.review(self.spec, OperationAction.UNINSTALL)
+
+    def test_missing_installation_cancelled_failed_and_truncated_reads_fail(self):
+        self.installed = []
+        with self.assertRaises(AdapterError):
+            self.services.inspect_transaction(
+                PackageRequest("git", OperationAction.UPGRADE, "winget", "winget"),
+                Event(),
+            )
+        cancel = Event()
+        cancel.set()
+        with self.assertRaises(AdapterError):
+            self.services.inspect_transaction(PackageRequest("git"), cancel)
+        self.truncated = True
+        with self.assertRaises(AdapterError):
+            self.inspector.review(self.spec, OperationAction.INSTALL)
+        self.truncated = False
+        self.read_error = OperationError(ErrorCode.TIMEOUT, "Timed out")
+        with self.assertRaises(AdapterError) as error:
+            self.inspector.review(self.spec, OperationAction.INSTALL)
+        self.assertEqual(error.exception.error.code, ErrorCode.TIMEOUT)
+
+    def test_experimental_plan_revalidates_metadata_before_any_mutation(self):
+        # A guarded qualification caller can build a plan, but changed native
+        # dependency/installer metadata must stop it before installation dispatch.
+        self.installed = []
+        service = DesktopServices(
+            self.catalog,
+            self.adapter.host,
+            (self.adapter,),
+            (self.inspector,),
+            self.runner,
+            require_native_qualification=False,
+        )
+        plan = service.planner.preview(
+            (PackageRequest("git", OperationAction.INSTALL, "winget", "winget"),)
+        )
+        self.assertTrue(plan.plan.ready)
+        blocked = self.services.operations.execute(
+            plan, consent=PlanConsent(plan, True, True)
+        )
+        self.assertEqual(blocked.operations[0].state, OperationState.FAILED)
+        self.assertTrue(all(not command.mutates for command in self.commands))
+        self.output = SHOW.replace("Example.Dependency", "Other.Dependency")
+        report = service.operations.execute(plan, consent=PlanConsent(plan, True, True))
+        self.assertEqual(report.operations[0].state, OperationState.FAILED)
+        self.assertTrue(all(not command.mutates for command in self.commands))

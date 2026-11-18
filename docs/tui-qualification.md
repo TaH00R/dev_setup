@@ -118,3 +118,8 @@ native Linux database checks. Earlier artifact hashes above remain historical.
 The [verification follow-up](verification.md) rebuilds the preview at the same
 filename again. Its [evidence record](evidence/verification-2026-11-19.json)
 records the current artifact hash and read-only verification checks.
+
+The [transaction-inspection preview](transaction-inspection.md) is the next
+rebuild at the same filename. Its
+[evidence record](evidence/transaction-inspection-2026-11-19.json) supersedes the
+local archive hash while preserving the earlier records as historical evidence.
