@@ -83,9 +83,8 @@ Linux. Legacy Linux commands can refresh repositories or upgrade the host;
 Git, Java, and GCC now honor their existing consent test expectations, but
 this is not a complete consent system for every legacy entry point.
 
-The supported Python target and matrix live in `docs/development.md` and
-`.github/workflows/tests.yml`. The current executable workflow remains separate;
-it does not yet publish the future GUI application or prove release readiness.
+The supported Python target and local test commands live in `docs/development.md`.
+The standalone preview workflow builds and checks native terminal bundles.
 
 ## Repository cleanup validation
 

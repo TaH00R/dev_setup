@@ -21,8 +21,8 @@ and native service/system changes. Ordinary tests must remain offline.
 
 The baseline targets Python 3.10-3.14. Run the unit suite, Ruff lint/format checks,
 mypy, and `git diff --check` using the commands in the development guide. Report
-the exact checks run and any limitations in your pull request. CI covers the
-target Python/OS matrix; real installation tests require disposable environments.
+the exact checks run and any limitations in your pull request. CI checks standalone bundles on the three target operating systems. Run the full
+regression suite locally. Real installation tests require disposable environments.
 
 New package definitions must use verified IDs and declarative metadata. Keep
 native command construction in adapters, use argument arrays with `shell=False`,

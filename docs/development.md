@@ -1,9 +1,8 @@
 # Development baseline
 
 The target Python range is CPython 3.10 through 3.14. The legacy code already
-uses Python 3.10 structural pattern matching. CI checks every version in this
-range on Windows, Linux, and macOS; a configured matrix is not proof those jobs
-have passed. Packaging and actual software installation need separate testing.
+uses Python 3.10 structural pattern matching. The standalone build workflow checks native bundles on Windows, Linux and macOS.
+Run the full regression suite locally with the commands below. Packaging and actual software installation need separate testing.
 
 Create a local virtual environment with `python -m venv .venv`, activate it, then
 run `python -m pip install -r requirements-dev.txt`. On Windows activation is
