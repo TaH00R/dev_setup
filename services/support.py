@@ -34,7 +34,8 @@ def pending_native_qualification(
     if action == OperationAction.VERIFY:
         return None
     if (
-        action == OperationAction.INSTALL
+        action
+        in {OperationAction.INSTALL, OperationAction.UPGRADE, OperationAction.UNINSTALL}
         and spec.support.os == OperatingSystem.WINDOWS
         and spec.support.architectures == (Architecture.X86_64,)
         and spec.backend == spec.source.id == "winget"

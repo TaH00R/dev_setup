@@ -7,16 +7,19 @@ from pathlib import Path
 from threading import Event
 from typing import TYPE_CHECKING
 
-from textual.widgets import Checkbox, Input, Select, TextArea
+from textual.widgets import Button, Checkbox, DataTable, Input, Select, Static, TextArea
 
 from app import __version__
 from models.environment import (
     ConfigPlan,
     EnvironmentChoice,
     ProjectConfigChoice,
+    RuntimeRequest,
 )
+from models.package import PackageVersion
 from models.planning import OperationAction
 from persistence.store import DesktopSettings
+from services.desktop import DesktopSnapshot, UpdateReport
 from services.diagnostics import (
     collect_diagnostics,
     diagnostic_json,
@@ -74,7 +77,7 @@ class Actions:
                 self.app._cart()
                 self.app.status(f"Added {request.package_id} to the combined plan")
         elif action in {"preview", "queue-review"}:
-            self.app.preview(tuple(self.app.cart.values()))
+            self.app.preview(tuple(self.app.cart.values()), from_queue=True)
         elif action == "queue-remove":
             selected = self.app._selected("cart")
             if selected:
@@ -86,20 +89,37 @@ class Actions:
                 row = self.app.snapshot.installed[int(key)]
                 if row.package_id:
                     self.app.navigate("Explore")
+                    self.app.query_one("#category", Select).value = "all"
                     self.app.query_one("#search", Input).value = row.package_id
+                    self.app._render_search(
+                        self.app.services.discovery.initial(
+                            row.package_id, enabled=False
+                        )
+                    )
+                    table = self.app.query_one("#catalog", DataTable)
+                    table.move_cursor(row=table.get_row_index("p-" + row.package_id))
                 else:
                     self.app.notify(
                         "This installed package has no unique reviewed catalog mapping."
                     )
         elif action == "tool-updates":
-            if self.app.snapshot is None:
-                raise ValueError("Refresh installed inventory first.")
-            snapshot = self.app.snapshot
-            self.app.run_job(
-                "Check tool updates",
-                lambda cancel: self.app.services.updates(snapshot, cancel),
-                self.app._updates,
+
+            def check_updates(cancel: Event) -> tuple[DesktopSnapshot, UpdateReport]:
+                snapshot = self.app.services.refresh(cancel)
+                return snapshot, self.app.services.updates(snapshot, cancel)
+
+            def show_updates(result: tuple[DesktopSnapshot, UpdateReport]) -> None:
+                snapshot, report = result
+                self.app._refreshed(snapshot)
+                self.app._updates(report)
+
+            self.app.offers = None
+            self.app.query_one("#review-updates", Button).disabled = True
+            self.app._table("updates-table", [])
+            self.app.query_one("#update-errors", Static).update(
+                "Checking for upgrades..."
             )
+            self.app.run_job("Check tool updates", check_updates, show_updates)
         elif action == "review-updates":
             self.app.preview(
                 tuple(
@@ -108,6 +128,11 @@ class Actions:
                         OperationAction.UPGRADE,
                         r.spec.backend,
                         r.spec.source.id,
+                        PackageVersion(r.candidate)
+                        if self.app.services.version_selection(
+                            r.spec, OperationAction.UPGRADE
+                        )
+                        else None,
                     )
                     for r in self.app.offers.candidates
                 )
@@ -191,7 +216,10 @@ class Actions:
                 self.app._runtime_plan,
             )
         elif action in {"config-preview", "env-preview"}:
-            project = Path(self.app.query_one("#project-path", Input).value)
+            project_path = self.app.query_one("#project-path", Input).value.strip()
+            if not project_path:
+                raise ValueError("Choose an existing project directory first.")
+            project = Path(project_path)
             if action == "config-preview":
                 kind, version = (
                     str(self.app.query_one("#config-kind", Select).value),
@@ -239,6 +267,16 @@ class Actions:
             if key is None:
                 raise ValueError("Select an audit item first.")
             audit_item = self.app.session.history[int(key)]
+            if audit_item.action == "runtime-install" and audit_item.version:
+                runtime = RuntimeRequest(
+                    audit_item.backend, audit_item.package_id, audit_item.version
+                )
+                self.app.run_job(
+                    "Review runtime retry",
+                    lambda cancel: self.app.session.runtimes.preview(runtime, cancel),
+                    self.app._runtime_plan,
+                )
+                return
             self.app.preview(
                 (
                     PackageRequest(
@@ -306,5 +344,5 @@ class Actions:
                 ),
                 lambda value: self.app.query_one(
                     "#support-details", TextArea
-                ).load_text(plain(value)),
+                ).load_text(plain(value.message)),
             )

@@ -92,6 +92,7 @@ class NativeReview:
     version: str | None
     fingerprint: str
     changes: tuple[str, ...]
+    skip_reason: str | None = None
 
     def __post_init__(self) -> None:
         if self.version is not None:

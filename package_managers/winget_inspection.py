@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from models.errors import ErrorCode
 from models.inventory import Inventory, NativeReview
+from models.package import PackageVersion
 from models.planning import OperationAction
 from models.specs import InstallSpec
 from system.runner import CommandRunner
@@ -75,6 +76,53 @@ class WinGetInspector(NativeInspector):
             raise _fail(
                 "WinGet's configured source does not match the reviewed Microsoft community source."
             )
+        if action == OperationAction.UPGRADE:
+            # Only WinGet can decide version ordering, pins and source eligibility.
+            query = replace(
+                base,
+                argv=(
+                    base.argv[0],
+                    "list",
+                    "--id",
+                    spec.native_id,
+                    "--exact",
+                    "--upgrade-available",
+                    "--source",
+                    "winget",
+                    "--disable-interactivity",
+                ),
+            )
+            output = self.read(query, cancel).strip()
+            if output == "No installed package found matching input criteria.":
+                reason = "WinGet offers no upgrade for this installed package."
+                if spec.version:
+                    raise AdapterError(ErrorCode.VERSION_MISMATCH, reason)
+                return NativeReview(None, "no-winget-upgrade", (), skip_reason=reason)
+            offer_lines = [line.split() for line in output.splitlines()]
+            if len(offer_lines) < 3 or offer_lines[0] != [
+                "Name",
+                "Id",
+                "Version",
+                "Available",
+            ]:
+                raise _fail("WinGet returned an unsupported upgrade listing.")
+            rows = [
+                row
+                for row in offer_lines[2:]
+                if len(row) >= 4 and row[-3] == spec.native_id
+            ]
+            if len(rows) != 1:
+                raise _fail("WinGet did not identify one exact upgrade offer.")
+            offered = rows[0][-1]
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+:~_-]*", offered):
+                raise _fail("WinGet returned an unsupported upgrade version.")
+            if spec.version and spec.version.value != offered:
+                raise AdapterError(
+                    ErrorCode.VERSION_MISMATCH,
+                    "WinGet does not offer the requested upgrade version.",
+                )
+            spec = replace(spec, version=PackageVersion(offered))
+            base = self.adapter.show(spec)
         evidence: object
         changes: tuple[str, ...]
         if action == OperationAction.UNINSTALL:

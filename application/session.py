@@ -7,6 +7,7 @@ from threading import Event
 from models.environment import RuntimeConsent, RuntimePlan, RuntimeResult
 from models.lifecycle import LifecycleRecord
 from models.operations import ProgressEvent
+from package_managers.base import Availability
 from persistence.store import DesktopSettings, StateStore
 from runtimes.service import RuntimeService
 from services.desktop import DesktopServices
@@ -28,10 +29,14 @@ class Session:
         self.history: list[AuditRecord] = []
         self.lifecycle: tuple[LifecycleRecord, ...] = ()
         self.runtimes = RuntimeService(services.host, services.operations.runner)
+        self.runtime_availability: tuple[Availability, ...] = ()
         self.config = ProjectConfigService()
         self.files = EnvironmentWorkflow(services.planner, self.config)
 
     def open(self) -> None:
+        self.runtime_availability = tuple(
+            manager.availability() for manager in self.runtimes.managers()
+        )
         if self.path is not None:
             try:
                 self.store = StateStore(self.path)
@@ -85,18 +90,42 @@ class Session:
             observe=observe,
             logs=logs,
         )
-        self.history = [*report.audit, *self.history][:200]
+        self._record_history(report.audit)
+        return report
+
+    def _record_history(self, records: tuple[AuditRecord, ...]) -> None:
+        self.history = [*records, *self.history][:200]
         if self.store:
             try:
-                self.store.append_audit(report.audit)
+                self.store.append_audit(records)
             except Exception:
                 self.warning = "The result is available in this session, but audit history could not be saved."
-        return report
 
     def runtime_execute(
         self, plan: RuntimePlan, cancel: Event, observe: OutputObserver | None = None
     ) -> RuntimeResult:
-        return self.runtimes.execute(plan, RuntimeConsent(plan, True), cancel, observe)
+        result = self.runtimes.execute(
+            plan, RuntimeConsent(plan, True), cancel, observe
+        )
+        if result.audit:
+            audit = result.audit
+            self._record_history(
+                (
+                    AuditRecord(
+                        audit.operation_id,
+                        audit.runtime,
+                        "runtime-install",
+                        audit.manager,
+                        plan.command.source_id if plan.command else audit.manager,
+                        audit.version,
+                        audit.state.value,
+                        audit.approved_at,
+                        audit.finished_at,
+                        audit.exit_code,
+                    ),
+                )
+            )
+        return result
 
     def save_settings(self, settings: DesktopSettings) -> None:
         if self.store:

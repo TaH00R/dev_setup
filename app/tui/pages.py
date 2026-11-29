@@ -108,7 +108,7 @@ def pages(starters: tuple[tuple[str, str], ...]) -> ComposeResult:
         yield Button("Check tool updates", id="tool-updates")
         yield table("updates-table")
         yield Static("", id="update-errors", markup=False)
-        yield Button("Review all offered upgrades", id="review-updates")
+        yield Button("Review all offered upgrades", id="review-updates", disabled=True)
     with VerticalScroll(id="queue"):
         yield Static("No active operation", id="operation-status", markup=False)
         yield table("cart")
@@ -126,6 +126,7 @@ def pages(starters: tuple[tuple[str, str], ...]) -> ComposeResult:
             yield Button("Inspect interrupted work", id="recovery-inspect")
             yield Button("Acknowledge inspected outcome", id="recovery-ack")
     with VerticalScroll(id="presets"):
+        yield Static("Developer profile", classes="section-title")
         yield Select(
             [("Choose a preset", "none")], value="none", allow_blank=False, id="preset"
         )
@@ -142,7 +143,9 @@ def pages(starters: tuple[tuple[str, str], ...]) -> ComposeResult:
         with Horizontal(classes="actions"):
             yield Button("Import manifest", id="manifest-import")
             yield Button("Export to new file", id="manifest-export")
-            yield Button("Review packages", id="manifest-preview", variant="primary")
+            yield Button(
+                "Review profile tools", id="manifest-preview", variant="primary"
+            )
         yield TextArea("", id="manifest-details", read_only=True)
     with VerticalScroll(id="runtimes"):
         yield Select(
@@ -153,7 +156,7 @@ def pages(starters: tuple[tuple[str, str], ...]) -> ComposeResult:
         )
         yield Input(
             value="python",
-            placeholder="Runtime name: python, node or rust",
+            placeholder="Runtime name (python, node, go or rust)",
             id="runtime-name",
         )
         yield Input(

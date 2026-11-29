@@ -35,7 +35,7 @@ without depending on a separately installed Python runtime for its own startup.
 - Installed and Updates: native versions/sources and reviewed management actions.
 - Queue: exact command review, separate elevation consent, background operations,
   bounded streamed output, cancellation and durable interrupted-work inspection.
-- Presets: starter bundles, editable collections and portable manifest import/export.
+- Developer profiles: starter bundles, editable collections and portable manifest import/export.
 - Runtimes: exact versions through existing mise, uv and rustup; separately
   reviewed project version files and project-local environment guidance.
 - History and Settings: persistent audit/preferences, dark default, guarded history
@@ -53,8 +53,7 @@ The Dashboard lists detected development tools and recommends missing starter to
 administrator prompt if needed, and select **Install**. **Browse all tools**
 opens search. Expand **Source, version and other actions** in Explore for
 version selection or a multi-tool queue. Installed shows catalog tools matched by native identity or observed
-through a successful PATH version check. Windows upgrades and removals remain
-pending native qualification. The WinGet inspector currently reads English metadata.
+through a successful PATH version check. Windows upgrades use offers from WinGet. Removing a tool requires a fresh review of its registered uninstaller. The WinGet inspector currently reads English metadata.
 See the [support matrix](docs/support-matrix.md), [terminal guide](docs/tui.md) and
 [roadmap](steps.md) for implemented workflows and remaining work.
 

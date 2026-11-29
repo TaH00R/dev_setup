@@ -316,7 +316,9 @@ class Planner:
                     # Validate the user's selection before read-only candidate resolution.
                     inspector.adapter.build(action, spec=spec)
                     review = inspector.review(spec, request.action, cancel)
-                    if request.action != OperationAction.UNINSTALL:
+                    if request.action == OperationAction.UPGRADE and review.skip_reason:
+                        skip = review.skip_reason
+                    elif request.action != OperationAction.UNINSTALL:
                         if review.version is None:
                             raise AdapterError(
                                 ErrorCode.VERIFICATION_FAILED,

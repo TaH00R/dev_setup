@@ -38,7 +38,7 @@ approved. The TUI uses the same [native qualification gate](support-matrix.md) a
 the core. A menu or successfully constructed command does not establish support.
 
 Installed refreshes native inventory and exposes mapped tools for inspection.
-Updates checks reviewed candidates and prepares combined upgrade review. Inventory
+Updates refreshes inventory and checks the exact WinGet upgrade offers for installed catalog packages. Review all offered upgrades to see the pinned versions and commands before approving them. Inventory
 errors are displayed explicitly. Windows x64 enables reviewed catalog installs through WinGet.
 Installed lists catalog matches and successful PATH version observations. Refresh
 errors remain visible on Installed without hiding results from working sources.
@@ -65,7 +65,7 @@ journal. See [recovery](lifecycle.md) and [native safety](native-safety.md).
 
 ## Presets, runtimes and project files
 
-Presets provides ten starter collections and editable names/package lists.
+The Developer profiles page provides ten starter collections and editable names/package lists.
 Import preserves exact package versions, runtimes, configuration and environment
 choices; export writes a new manifest file after review. Existing files are not
 silently overwritten. Cross-platform package resolution reports unsupported items.

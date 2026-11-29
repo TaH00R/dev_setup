@@ -61,6 +61,7 @@ class WinGetInspectionTests(unittest.TestCase):
         self.runner = mock.create_autospec(CommandRunner, instance=True)
         self.source = dict(SOURCE)
         self.output = SHOW
+        self.upgrades = "Name Id Version Available\n-------------------------\nGit Git.Git 2.49.0 2.50.0\n1 upgrades available."
         self.installed = [{"PackageIdentifier": "Git.Git", "Version": "2.49.0"}]
         self.truncated = False
         self.read_error = None
@@ -81,6 +82,8 @@ class WinGetInspectionTests(unittest.TestCase):
                     encoding="utf-8",
                 )
                 output = ""
+            elif args[1] == "list":
+                output = self.upgrades
             elif args[1] == "show":
                 output = self.output
             else:
@@ -116,11 +119,11 @@ class WinGetInspectionTests(unittest.TestCase):
         self.assertEqual(value.installed.versions, ("2.49.0",))
         self.assertIn("--version", value.command.display_args)
         self.assertIn("2.50.0", value.command.display_args)
-        self.assertIn("awaiting native qualification", value.qualification_reason)
+        self.assertIsNone(value.qualification_reason)
         self.assertIn("Example.Dependency", transaction_inspection(value))
         self.assertEqual(value.privilege.value, "native_prompt")
         self.assertFalse(hasattr(value.command, "argv"))
-        self.assertFalse(self.services.planner.preview((request,)).plan.ready)
+        self.assertTrue(self.services.planner.preview((request,)).plan.ready)
         self.assertTrue(all(not command.mutates for command in self.commands))
 
     def test_each_shipped_windows_install_reaches_review_for_its_exact_native_id(self):
@@ -138,6 +141,16 @@ class WinGetInspectionTests(unittest.TestCase):
                     self.assertIn(spec.native_id, plan.prepared[-1].command.argv)
                     self.assertTrue(plan.plan.requires_consent)
         self.assertTrue(all(not c.mutates for c in self.commands))
+
+    def test_no_native_offer_skips_upgrade_and_malformed_response_blocks_it(self):
+        request = PackageRequest("git", OperationAction.UPGRADE)
+        self.upgrades = "No installed package found matching input criteria."
+        plan = self.services.planner.preview((request,))
+        self.assertTrue(plan.plan.ready)
+        self.assertTrue(plan.plan.items[0].skip_reason)
+        self.assertIsNone(plan.prepared[0].command)
+        self.upgrades = "unexpected response"
+        self.assertFalse(self.services.planner.preview((request,)).plan.ready)
 
     def test_unknown_or_unreviewed_mapping_cannot_enable_install(self):
         for spec in (
@@ -285,3 +298,54 @@ class WinGetInspectionTests(unittest.TestCase):
         )
         self.assertEqual(report.operations[0].state, OperationState.SUCCEEDED)
         self.assertEqual(len(mutations), 1)
+
+    def test_approved_upgrade_then_removal_verify_native_inventory(self):
+        read = self.runner.run.side_effect
+        mutations = []
+
+        def dispatch(command, **kwargs):
+            if not command.mutates:
+                return read(command, **kwargs)
+            self.assertTrue(kwargs["approval"].permits(command))
+            mutations.append(command.argv[1:])
+            self.installed = (
+                [{"PackageIdentifier": "Git.Git", "Version": "2.50.0"}]
+                if command.argv[1] == "upgrade"
+                else []
+            )
+            return CommandResult(command.preview(), utc_now(), utc_now(), 0)
+
+        self.runner.run.side_effect = dispatch
+        for action in (OperationAction.UPGRADE, OperationAction.UNINSTALL):
+            plan = self.services.planner.preview((PackageRequest("git", action),))
+            self.assertTrue(plan.plan.ready)
+            self.assertTrue(plan.plan.requires_consent)
+            report = self.services.operations.execute(
+                plan, consent=PlanConsent(plan, True, True)
+            )
+            self.assertEqual(report.operations[0].state, OperationState.SUCCEEDED)
+        self.assertEqual(
+            mutations,
+            [
+                (
+                    "upgrade",
+                    "--id",
+                    "Git.Git",
+                    "--exact",
+                    "--version",
+                    "2.50.0",
+                    "--source",
+                    "winget",
+                    "--disable-interactivity",
+                ),
+                (
+                    "uninstall",
+                    "--id",
+                    "Git.Git",
+                    "--exact",
+                    "--source",
+                    "winget",
+                    "--disable-interactivity",
+                ),
+            ],
+        )

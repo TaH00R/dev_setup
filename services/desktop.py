@@ -191,6 +191,8 @@ class DesktopServices:
                 raise AdapterError(
                     ErrorCode.CANCELLED, "Transaction inspection was cancelled."
                 )
+            if review.skip_reason:
+                raise AdapterError(ErrorCode.UNSUPPORTED_OPERATION, review.skip_reason)
             if not review.changes:
                 raise AdapterError(
                     ErrorCode.VERIFICATION_FAILED,

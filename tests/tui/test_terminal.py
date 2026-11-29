@@ -282,6 +282,31 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         await self.idle()
         self.assertEqual((project / ".python-version").read_text().strip(), "3.14.0")
 
+    async def test_developer_profile_selection_previews_its_packages(self):
+        self.app.navigate("Presets")
+        self.app.query_one("#preset", Select).value = "2"
+        await self.pilot.pause()
+        self.assertEqual(self.app._manifest().name, "Python Developer")
+        self.assertEqual(
+            [p.package_id for p in self.app._manifest().packages],
+            ["git", "python", "uv", "vscode"],
+        )
+        await self.click("#manifest-preview")
+        await self.idle()
+        self.assertIsInstance(self.app.screen, Review)
+        self.assertIn("python", self.app.screen.content)
+        await self.pilot.press("escape")
+        self.assertFalse(self.fixture.mutations)
+
+    async def test_runtime_selector_picks_a_supported_runtime(self):
+        self.app.navigate("Runtimes")
+        self.app.query_one("#runtime-manager", Select).value = "rustup"
+        await self.pilot.pause()
+        self.assertEqual(self.app.query_one("#runtime-name", Input).value, "rust")
+        self.app.query_one("#runtime-manager", Select).value = "uv"
+        await self.pilot.pause()
+        self.assertEqual(self.app.query_one("#runtime-name", Input).value, "python")
+
     async def test_manifest_export_import_and_runtime_choices_round_trip(self):
         self.app.navigate("Presets")
         self.app.query_one("#collection-name", Input).value = "My tools"
@@ -405,6 +430,9 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         await self.idle()
         self.assertEqual(len(mutations), 1)
         self.assertEqual(mutations[0].argv[-1], "3.14.0")
+        self.assertEqual(
+            self.app.session.store.load_history()[0].action, "runtime-install"
+        )
         self.assertEqual(self.app.session.records()[-1].state.value, "succeeded")
 
     async def test_quit_requests_cancellation_and_waits_for_owned_work(self):

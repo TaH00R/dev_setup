@@ -40,7 +40,7 @@ from models.environment import (
 )
 from models.errors import ErrorCode
 from models.lifecycle import LifecycleRecord
-from models.operations import ProgressEvent
+from models.operations import OperationState, ProgressEvent
 from models.package import PackageVersion
 from models.planning import OperationAction
 from package_managers.base import AdapterError
@@ -77,7 +77,7 @@ class DevSetupApp(App[None]):
     ]
     CSS = """
     #layout { height: 1fr; }
-    #navigation { width: 18; border-right: solid $primary; height: 1fr; }
+    #navigation { width: 21; border-right: solid $primary; height: 1fr; }
     #navigation ListItem { padding: 0 1; }
     ContentSwitcher { width: 1fr; }
     VerticalScroll { padding: 1 2; }
@@ -130,7 +130,13 @@ class DevSetupApp(App[None]):
     def compose(self) -> ComposeResult:
         yield Header()
         with Horizontal(id="layout"):
-            yield ListView(*(ListItem(Label(name)) for name in PAGES), id="navigation")
+            yield ListView(
+                *(
+                    ListItem(Label("Developer profiles" if name == "Presets" else name))
+                    for name in PAGES
+                ),
+                id="navigation",
+            )
             with ContentSwitcher(initial="dashboard", id="pages"):
                 starters = tuple(
                     (package.id, package.name)
@@ -165,6 +171,7 @@ class DevSetupApp(App[None]):
         )
         self.query_one("#preset", Select).set_options(
             [(p.name, str(i)) for i, p in enumerate(self.presets)]
+            + [("Custom profile", "custom")]
         )
         self.set_interval(0.15, self._drain_logs)
         self.run_job(
@@ -190,6 +197,21 @@ class DevSetupApp(App[None]):
             self.navigate(PAGES[event.list_view.index])
 
     def _opened(self, value: object) -> None:
+        managers = self.session.runtime_availability
+        if managers:
+            selector = self.query_one("#runtime-manager", Select)
+            selector.set_options(
+                [
+                    (
+                        m.backend if m.available else m.backend + " (unavailable)",
+                        m.backend,
+                    )
+                    for m in managers
+                ]
+            )
+            selector.value = next(
+                (m.backend for m in managers if m.available), managers[0].backend
+            )
         settings = self.session.settings
         self.theme = "textual-dark" if settings.theme == "dark" else "textual-light"
         self.query_one("#theme-choice", Select).value = settings.theme
@@ -318,6 +340,12 @@ class DevSetupApp(App[None]):
         if not isinstance(value, DesktopSnapshot):
             return
         self.snapshot = value
+        self.offers = None
+        self._table("updates-table", [])
+        self.query_one("#review-updates", Button).disabled = True
+        self.query_one("#update-errors", Static).update(
+            "Check tool updates to see current offers."
+        )
         installed_ids = {row.package_id for row in value.installed}
         names = sorted(
             package.name
@@ -571,11 +599,17 @@ class DevSetupApp(App[None]):
                 cancel.set()
             self.search_generation += 1
             self._search()
+        elif event.select.id == "runtime-manager" and event.value == event.select.value:
+            manager = self.session.runtimes.adapters.get(str(event.value))
+            name = self.query_one("#runtime-name", Input)
+            if manager and name.value not in manager.runtimes:
+                name.value = manager.runtimes[0]
         elif event.select.id == "source":
             self._details()
         elif (
             event.select.id == "preset"
             and isinstance(event.value, str)
+            and event.value == event.select.value
             and event.value.isdigit()
         ):
             self._load_manifest(self.presets[int(event.value)])
@@ -615,7 +649,11 @@ class DevSetupApp(App[None]):
         )
 
     def preview(
-        self, requests: tuple[PackageRequest, ...], *, direct_install: bool = False
+        self,
+        requests: tuple[PackageRequest, ...],
+        *,
+        direct_install: bool = False,
+        from_queue: bool = False,
     ) -> None:
         if not requests:
             self.notify("Add packages to the queue first.", severity="warning")
@@ -626,7 +664,9 @@ class DevSetupApp(App[None]):
             lambda cancel: self.services.planner.preview(
                 requests, cancel=cancel, observations=observations
             ),
-            lambda plan: self._package_plan(plan, direct_install=direct_install),
+            lambda plan: self._package_plan(
+                plan, direct_install=direct_install, from_queue=from_queue
+            ),
         )
 
     def _show_review(
@@ -657,7 +697,9 @@ class DevSetupApp(App[None]):
             decided,
         )
 
-    def _package_plan(self, value: object, *, direct_install: bool = False) -> None:
+    def _package_plan(
+        self, value: object, *, direct_install: bool = False, from_queue: bool = False
+    ) -> None:
         if not isinstance(value, ReviewedPlan):
             return
         text, elevation = package_review(value)
@@ -674,7 +716,7 @@ class DevSetupApp(App[None]):
         self._show_review(
             title,
             text,
-            lambda decision: self._execute(value, decision),
+            lambda decision: self._execute(value, decision, from_queue=from_queue),
             ready=value.plan.ready,
             install_button=direct_install and value.plan.ready,
             elevation=elevation,
@@ -694,7 +736,9 @@ class DevSetupApp(App[None]):
             elevation=elevation,
         )
 
-    def _execute(self, plan: ReviewedPlan, decision: Decision) -> None:
+    def _execute(
+        self, plan: ReviewedPlan, decision: Decision, *, from_queue: bool = False
+    ) -> None:
         self.navigate("Queue")
         self.run_job(
             "Execute approved plan",
@@ -705,7 +749,7 @@ class DevSetupApp(App[None]):
                 observe=lambda event: self.call_from_thread(self._progress, event),
                 logs=self._output,
             ),
-            self._executed,
+            lambda report: self._executed(report, from_queue=from_queue),
         )
 
     def _progress(self, event: ProgressEvent) -> None:
@@ -731,7 +775,7 @@ class DevSetupApp(App[None]):
             self._logs_dirty = False
         self.query_one("#logs", TextArea).load_text(text)
 
-    def _executed(self, value: object) -> None:
+    def _executed(self, value: object, *, from_queue: bool) -> None:
         if isinstance(value, ExecutionReport):
             self.query_one("#operation-status", Static).update(
                 plain(
@@ -750,9 +794,13 @@ class DevSetupApp(App[None]):
                     else ""
                 )
             )
-        if isinstance(value, ExecutionReport):
+        if from_queue and isinstance(value, ExecutionReport):
             for operation in value.operations:
-                self.cart.pop(operation.item.package_id, None)
+                if operation.state == OperationState.SUCCEEDED or (
+                    operation.state == OperationState.SKIPPED
+                    and operation.item.skip_reason
+                ):
+                    self.cart.pop(operation.item.package_id, None)
         self._cart()
         if not self.closing:
             self.action_refresh()
@@ -805,6 +853,9 @@ class DevSetupApp(App[None]):
 
     def _load_manifest(self, manifest: Manifest) -> None:
         self.manifest = manifest
+        self.query_one("#preset", Select).value = (
+            str(self.presets.index(manifest)) if manifest in self.presets else "custom"
+        )
         self.query_one("#collection-name", Input).value = manifest.name
         self.query_one("#collection-packages", Input).value = ", ".join(
             p.package_id for p in manifest.packages
@@ -915,6 +966,9 @@ class DevSetupApp(App[None]):
     def _updates(self, value: object) -> None:
         if isinstance(value, UpdateReport):
             self.offers = value
+            self.query_one("#review-updates", Button).disabled = (
+                value.cancelled or not value.candidates
+            )
             self._table(
                 "updates-table",
                 [
@@ -931,7 +985,18 @@ class DevSetupApp(App[None]):
                 ],
             )
             self.query_one("#update-errors", Static).update(
-                plain("\n".join(value.errors) or "No reviewed upgrades offered.")
+                plain(
+                    "\n".join(
+                        (
+                            "Update check cancelled."
+                            if value.cancelled
+                            else f"{len(value.candidates)} upgrade(s) available."
+                            if value.candidates
+                            else "No upgrades found for checked tools.",
+                            *value.errors,
+                        )
+                    )
+                )
             )
 
     def _diagnostics(self, value: Any) -> None:
