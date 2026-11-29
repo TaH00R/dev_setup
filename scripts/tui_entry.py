@@ -41,7 +41,9 @@ def smoke_test() -> int:
                 await pilot.pause(0.02)
                 if not app.busy:
                     break
-            assert app.query_one("#catalog", DataTable).row_count == 14
+            assert app.query_one("#catalog", DataTable).row_count == len(
+                app.services.catalog.packages
+            )
             assert app.theme == "textual-dark"
             if app.busy:
                 raise RuntimeError("Standalone startup did not finish.")

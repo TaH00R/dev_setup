@@ -25,7 +25,7 @@
         ]
       }
     ],
-    "detection": [{"executable": "docker", "version_args": ["--version"]}],
+    "detection": [{"executable": "dockerd", "version_args": ["--version"], "support": {"os": "linux", "architectures": ["x86_64"], "distributions": ["ubuntu"], "distribution_versions": ["24.04"]}}],
     "environment_guidance": [
       "CLI presence alone does not distinguish Desktop from Engine or prove daemon health; native inventory and source-specific verification are required."
     ]

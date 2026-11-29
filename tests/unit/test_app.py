@@ -54,7 +54,7 @@ class AppTests(unittest.TestCase):
     def test_catalog_validation_reports_bundled_metadata(self):
         status, output, errors = self.run_app(["catalog", "validate"])
         self.assertEqual(status, 0)
-        self.assertIn("14 packages and 39 reviewed mappings", output)
+        self.assertIn("15 packages and 40 reviewed mappings", output)
         self.assertEqual(errors, "")
 
     def test_search_preserves_native_identifiers_and_platform_limits(self):

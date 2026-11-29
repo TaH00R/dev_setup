@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "dotnet-sdk",
+    "name": ".NET SDK",
+    "summary": "Build C# applications and ASP.NET Core web projects with the .NET 10 SDK.",
+    "category": "languages",
+    "homepage": "https://dotnet.microsoft.com/",
+    "documentation": "https://learn.microsoft.com/dotnet/",
+    "license": "MIT and bundled third-party licenses",
+    "vendor": "Microsoft",
+    "tags": [
+      "dotnet",
+      "sdk",
+      "csharp",
+      "aspnet",
+      "framework"
+    ],
+    "install_specs": [
+      {
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        },
+        "backend": "winget",
+        "native_id": "Microsoft.DotNet.SDK.10",
+        "source": {
+          "id": "winget",
+          "name": "WinGet community manifests",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/microsoft/winget-pkgs"
+        },
+        "privilege": "native_prompt",
+        "review": {
+          "url": "https://github.com/microsoft/winget-pkgs/tree/master/manifests/m/Microsoft/DotNet/SDK/10",
+          "checked_on": "2026-11-29"
+        },
+        "notes": [
+          "Includes the .NET CLI and ASP.NET Core development tools. Other major SDK versions can coexist."
+        ]
+      }
+    ],
+    "detection": [
+      {
+        "executable": "dotnet",
+        "version_args": [
+          "--version"
+        ],
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        }
+      }
+    ],
+    "environment_guidance": []
+  }
+}

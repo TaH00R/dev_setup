@@ -23,6 +23,7 @@ class ShippedCatalogTests(unittest.TestCase):
                 "git",
                 "python",
                 "nodejs",
+                "dotnet-sdk",
                 "java",
                 "gcc",
                 "cmake",
@@ -53,6 +54,8 @@ class ShippedCatalogTests(unittest.TestCase):
         desktop = service.get("docker-desktop")
         engine = service.get("docker-engine")
         self.assertNotEqual(desktop.id, engine.id)
+        self.assertEqual(engine.detection[0].executable, "dockerd")
+        self.assertEqual(engine.detection[0].support.os, OperatingSystem.LINUX)
         self.assertEqual(
             {spec.support.os for spec in engine.install_specs}, {OperatingSystem.LINUX}
         )

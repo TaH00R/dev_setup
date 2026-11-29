@@ -26,7 +26,7 @@ class AppEntryTests(unittest.TestCase):
                 shell=False,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("14 packages and 39 reviewed mappings", result.stdout)
+        self.assertIn("15 packages and 40 reviewed mappings", result.stdout)
 
     def test_module_entry_point_needs_no_installed_dependencies(self):
         result = subprocess.run(
@@ -65,4 +65,4 @@ raise SystemExit(main(['catalog', 'validate']))
             shell=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Validated 14 packages", result.stdout)
+        self.assertIn("Validated 15 packages", result.stdout)
