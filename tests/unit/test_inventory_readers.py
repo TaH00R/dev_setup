@@ -314,7 +314,7 @@ class InventoryReaderTests(unittest.TestCase):
             snapshot = services.refresh(Event())
         self.assertTrue(snapshot.inventory.errors)
         self.assertEqual(
-            {row.backend for row in snapshot.installed}, {"example", "executable"}
+            {row.backend for row in snapshot.installed}, {"executable"}
         )
         self.assertIsNone(
             next(

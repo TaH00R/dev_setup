@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from threading import Event
 
 from models.errors import ErrorCode
-from models.inventory import InventoryReport
+from models.inventory import InstalledPackage, InventoryReport
 from models.package import PackageVersion
 from models.planning import OperationAction
 from models.platform import Platform
@@ -261,20 +261,20 @@ class DesktopServices:
         report = self.inventory.collect(self.catalog.packages, cancel=cancel)
         rows = []
         for snapshot in report.snapshots:
-            for installed in snapshot.packages:
-                matches = [
-                    (package.id, spec)
-                    for package in self.catalog.packages
-                    for spec in package.install_specs
-                    if spec.backend == snapshot.backend
-                    and spec.support.supports(self.host)
-                    and snapshot.get(spec.native_id) == installed
-                    and (
-                        installed.source_id is None
-                        or installed.source_id == spec.source.id
-                    )
-                ]
-                package_id, mapping = matches[0] if len(matches) == 1 else (None, None)
+            matches: dict[InstalledPackage, list[tuple[str, InstallSpec]]] = {}
+            for package in self.catalog.packages:
+                for spec in package.install_specs:
+                    if spec.backend != snapshot.backend or not spec.support.supports(
+                        self.host
+                    ):
+                        continue
+                    installed = snapshot.get(spec.native_id)
+                    if installed and installed.source_id in (None, spec.source.id):
+                        matches.setdefault(installed, []).append((package.id, spec))
+            for installed, mappings in matches.items():
+                if len(mappings) != 1:
+                    continue
+                package_id, mapping = mappings[0]
                 rows.append(
                     InstalledRow(
                         installed.native_id,
@@ -287,7 +287,11 @@ class DesktopServices:
                 )
         mapped = {row.package_id for row in rows if row.package_id}
         for detection in report.detections:
-            if detection.present and detection.package_id not in mapped:
+            if (
+                detection.present
+                and detection.error is None
+                and detection.package_id not in mapped
+            ):
                 rows.append(
                     InstalledRow(
                         detection.package_id,

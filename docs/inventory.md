@@ -27,18 +27,16 @@ read-only identity/version checks; it cannot authorize native transactions.
 
 - **Package-manager records** identify installed native packages. Unknown source
   or version stays unknown; a package name alone does not prove repository trust.
-- **windows-registry** records are registered applications, including applications
-  not matched by WinGet. The row retains its registry scope/key. Shared user views
-  are deduplicated. Uninstall commands stored in the registry are never executed.
+- Installed displays only unique catalog matches for the current platform and
+  source. Registered Windows applications and other unmapped native records stay
+  in the inventory snapshot and do not produce rows in the development tool list.
 - **executable / PATH observation** rows report catalog tools found on PATH.
   Version output is an observation, not package ownership or service health.
   Java-style version output on stderr is retained. Windows batch/script shims are
   subject to the existing runner restrictions; presence and version errors remain
   visible. These rows cannot authorize package-manager mutations.
 
-The same application can have separate native, registry and executable records
-when reliable identity linking is unavailable. The app does not merge unrelated
-packages by display name. RPM records retain architecture, while Flatpak records
+A matched native record takes precedence over a PATH observation. RPM records retain architecture, while Flatpak records
 retain installation/branch/architecture, preventing ambiguous identity collapse.
 
 WinGet export only covers applications it can match to its selected source and

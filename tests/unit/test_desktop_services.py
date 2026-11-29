@@ -21,21 +21,18 @@ class DesktopServiceTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_refresh_matches_native_identity_and_keeps_unmapped_packages(self):
+    def test_refresh_matches_native_identity_and_omits_unmapped_packages(self):
         self.fixture.install()
         self.fixture.install("unmapped-native-tool")
         snapshot = self.services.refresh(threading.Event())
         self.assertEqual(snapshot.installed[0].package_id, "git")
         self.assertIsNotNone(snapshot.installed[0].mapping)
-        self.assertIsNone(snapshot.installed[1].package_id)
+        self.assertEqual(len(snapshot.installed), 1)
         self.assertFalse(self.fixture.mutations)
 
     def test_unreviewed_installed_source_is_not_associated_with_curated_mapping(self):
         self.fixture.install(source="unreviewed-homebrew-tap")
-        row = self.services.refresh(threading.Event()).installed[0]
-        self.assertIsNone(row.mapping)
-        self.assertIsNone(row.package_id)
-        self.assertEqual(row.source_id, "unreviewed-homebrew-tap")
+        self.assertFalse(self.services.refresh(threading.Event()).installed)
 
     def test_unknown_installed_origin_is_displayed_without_invented_provenance(self):
         self.fixture.install(source=None)
