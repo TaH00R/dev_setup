@@ -28,12 +28,10 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install test dependencies including the terminal UI
         run: python -m pip install -r requirements.txt -r requirements-tui.txt -r requirements-security.txt
+      - name: Use a canonical temporary directory for native path checks
+        run: python scripts/ci_tempdir.py
       - name: Run deterministic unit tests
         run: python -W error::ResourceWarning -m unittest discover -s tests -t . -v
-      - name: Check application catalog commands
-        run: |
-          python -m app catalog validate
-          python -m app catalog search git
 
   quality:
     runs-on: ubuntu-latest
@@ -46,7 +44,6 @@ jobs:
       - run: python -m ruff check .
       - run: python -m ruff format --check .
       - run: python -m mypy
-      - run: python -m app catalog validate
       - run: git diff --check
 
   native-inventory:

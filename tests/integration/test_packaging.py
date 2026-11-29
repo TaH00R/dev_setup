@@ -104,7 +104,7 @@ class PackagingTests(unittest.TestCase):
 
     def test_archive_and_metadata_hardlinks_are_refused_without_modifying_target(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             (root / "dist" / "DevSetup").mkdir(parents=True)
             outside = root / "external-file"
             outside.write_bytes(b"must remain unchanged")
@@ -127,7 +127,7 @@ class PackagingTests(unittest.TestCase):
         if sys.platform == "darwin":
             self.skipTest("macOS ditto packaging is a native CI gate")
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             bundle = root / "dist" / "DevSetup"
             bundle.mkdir(parents=True)
             (bundle / "synthetic-not-executed.txt").write_bytes(b"bundle data")
@@ -146,7 +146,7 @@ class PackagingTests(unittest.TestCase):
 
     def test_archive_symlink_leaves_are_refused(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             (root / "dist").mkdir()
             target = root / "private-file"
             target.write_bytes(b"preserve")

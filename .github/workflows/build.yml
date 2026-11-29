@@ -24,6 +24,8 @@ jobs:
           python-version: '3.10'
       - name: Install build dependencies
         run: python -m pip install -r requirements-tui.txt -r requirements-security.txt "pyinstaller>=6.22,<7"
+      - name: Use a canonical temporary directory for native path checks
+        run: python scripts/ci_tempdir.py
       - name: Migration, release verification and diagnostics checks
         run: python -m unittest tests.unit.test_persistence tests.unit.test_updates tests.unit.test_diagnostics tests.integration.test_packaging
       - name: Build standalone TUI and verify bundled runtime
@@ -54,6 +56,8 @@ jobs:
           name: DevSetup-preview-${{ runner.os }}-${{ runner.arch }}
           path: downloaded-bundle
       - name: Verify downloaded archive and qualify extracted executable
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         shell: python
         run: |
           import hashlib, json, os, pathlib, subprocess, sys, tarfile, tempfile, zipfile

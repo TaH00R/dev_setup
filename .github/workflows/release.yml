@@ -44,6 +44,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Require the matching stable tag
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         shell: python
         run: |
           import os
@@ -88,6 +90,7 @@ jobs:
           path: release-artifacts
       - name: Sign the reviewed release manifest
         env:
+          PYTHONPATH: ${{ github.workspace }}
           DEV_SETUP_RELEASE_SIGNING_KEY: ${{ secrets.DEV_SETUP_RELEASE_SIGNING_KEY }}
           EXPECTED_VERSION: ${{ inputs.version }}
           RELEASE_SEQUENCE: ${{ inputs.sequence }}
