@@ -29,7 +29,7 @@ grant installation-planning or mutation support.
 
 ## Application workflow support (milestone 16, in progress)
 
-Windows x64 installs, offered upgrades and removals are enabled for the fourteen curated WinGet mappings
+Windows x64 installs, offered upgrades and removals are enabled for the nineteen curated WinGet mappings
 listed in the README. Other package mutations remain gated in planning and
 execution. Clean-machine installation qualification remains pending.
 
@@ -152,7 +152,7 @@ runner directly. Process cancellation remains best effort as documented in
 
 ## Catalog coverage
 
-The catalog now contains **14 packages and 39 reviewed mappings**. Existing
+The catalog now contains **20 packages and 45 reviewed mappings**. Existing
 Windows x86_64 and macOS ARM64 scopes remain deliberately narrow. Git gains
 Arch Extra, Fedora 43, openSUSE Tumbleweed git-core, and Alpine 3.22 mappings;
 rolling Arch/Tumbleweed mappings use exact distro IDs without invented release
@@ -164,9 +164,9 @@ All ten roadmap groups now have starter coverage:
 
 | Group | Reviewed examples |
 | --- | --- |
-| Languages/runtimes | Python, Node.js, OpenJDK 21 |
-| Compilers/build/debugging | GCC C/C++, CMake |
-| Editors | Visual Studio Code |
+| Languages/runtimes | Python, Node.js, OpenJDK 21, .NET SDK, Go, Deno, Bun |
+| Compilers/build/debugging | GCC C/C++, CMake, Ninja |
+| Editors | Visual Studio Code, Neovim |
 | Databases | PostgreSQL |
 | Containers | Docker Desktop and Docker Engine as separate packages |
 | Cloud/DevOps | GitHub CLI |

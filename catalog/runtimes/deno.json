@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "deno",
+    "name": "Deno",
+    "summary": "Run JavaScript and TypeScript with a built-in formatter, linter and test runner.",
+    "category": "runtimes",
+    "homepage": "https://deno.com/",
+    "documentation": "https://docs.deno.com/",
+    "license": "MIT",
+    "vendor": "Deno Land Inc.",
+    "tags": [
+      "javascript",
+      "typescript",
+      "runtime"
+    ],
+    "install_specs": [
+      {
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        },
+        "backend": "winget",
+        "native_id": "DenoLand.Deno",
+        "source": {
+          "id": "winget",
+          "name": "WinGet community manifests",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/microsoft/winget-pkgs"
+        },
+        "privilege": "native_prompt",
+        "review": {
+          "url": "https://github.com/microsoft/winget-pkgs/tree/master/manifests/d/DenoLand/Deno",
+          "checked_on": "2026-11-29"
+        },
+        "notes": [
+          "WinGet installs the portable Deno CLI."
+        ]
+      }
+    ],
+    "detection": [
+      {
+        "executable": "deno",
+        "version_args": [
+          "--version"
+        ],
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        }
+      }
+    ],
+    "environment_guidance": []
+  }
+}

@@ -252,6 +252,24 @@ class WinGetInspectionTests(unittest.TestCase):
             self.inspector.review(self.spec, OperationAction.INSTALL)
         self.assertEqual(error.exception.error.code, ErrorCode.TIMEOUT)
 
+    def test_additional_tools_resolve_to_reviewed_winget_installs(self):
+        self.installed = []
+        for package_id, native_id in (
+            ("go", "GoLang.Go"),
+            ("deno", "DenoLand.Deno"),
+            ("bun", "Oven-sh.Bun"),
+            ("ninja", "Ninja-build.Ninja"),
+            ("neovim", "Neovim.Neovim"),
+        ):
+            with self.subTest(package_id=package_id):
+                match = self.catalog.search(package_id, target=self.adapter.host)[0]
+                self.assertEqual(match.package.id, package_id)
+                self.assertEqual(match.matching_specs[0].native_id, native_id)
+                self.output = SHOW.replace("Git.Git", native_id)
+                preview = self.services.planner.preview((PackageRequest(package_id),))
+                self.assertTrue(preview.plan.ready)
+                self.assertTrue(all(not cmd.mutates for cmd in self.commands))
+
     def test_starter_install_revalidates_metadata_before_any_mutation(self):
         self.installed = []
         service = self.services

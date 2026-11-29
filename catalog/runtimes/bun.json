@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "bun",
+    "name": "Bun",
+    "summary": "Run JavaScript and TypeScript projects with Bun's runtime, package manager and bundler.",
+    "category": "runtimes",
+    "homepage": "https://bun.sh/",
+    "documentation": "https://bun.sh/docs",
+    "license": "MIT",
+    "vendor": "Oven",
+    "tags": [
+      "javascript",
+      "typescript",
+      "runtime",
+      "bundler"
+    ],
+    "install_specs": [
+      {
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        },
+        "backend": "winget",
+        "native_id": "Oven-sh.Bun",
+        "source": {
+          "id": "winget",
+          "name": "WinGet community manifests",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/microsoft/winget-pkgs"
+        },
+        "privilege": "native_prompt",
+        "review": {
+          "url": "https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Oven-sh/Bun",
+          "checked_on": "2026-11-29"
+        },
+        "notes": [
+          "WinGet installs the portable Bun CLI."
+        ]
+      }
+    ],
+    "detection": [
+      {
+        "executable": "bun",
+        "version_args": [
+          "--version"
+        ],
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        }
+      }
+    ],
+    "environment_guidance": []
+  }
+}

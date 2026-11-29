@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "neovim",
+    "name": "Neovim",
+    "summary": "Edit source code in a modal text editor with Lua configuration support.",
+    "category": "editors",
+    "homepage": "https://neovim.io/",
+    "documentation": "https://neovim.io/doc/",
+    "license": "Apache-2.0 AND Vim",
+    "vendor": "Neovim contributors",
+    "tags": [
+      "editor",
+      "vim",
+      "lua"
+    ],
+    "install_specs": [
+      {
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        },
+        "backend": "winget",
+        "native_id": "Neovim.Neovim",
+        "source": {
+          "id": "winget",
+          "name": "WinGet community manifests",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/microsoft/winget-pkgs"
+        },
+        "privilege": "native_prompt",
+        "review": {
+          "url": "https://github.com/microsoft/winget-pkgs/tree/master/manifests/n/Neovim/Neovim",
+          "checked_on": "2026-11-29"
+        },
+        "notes": [
+          "Installs the Windows build of Neovim with the nvim command-line editor."
+        ]
+      }
+    ],
+    "detection": [
+      {
+        "executable": "nvim",
+        "version_args": [
+          "--version"
+        ],
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        }
+      }
+    ],
+    "environment_guidance": []
+  }
+}

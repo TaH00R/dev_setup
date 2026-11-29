@@ -86,7 +86,10 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_default_dark_navigation_and_small_terminal(self):
         self.assertEqual(self.app.theme, "textual-dark")
-        self.assertEqual(self.app.query_one("#catalog", DataTable).row_count, 15)
+        self.assertEqual(
+            self.app.query_one("#catalog", DataTable).row_count,
+            len(self.fixture.services.catalog.packages),
+        )
         for page in PAGES:
             self.app.navigate(page)
             await self.pilot.pause()

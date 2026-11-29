@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "go",
+    "name": "Go",
+    "summary": "Compile Go programs and run tests with the Go toolchain.",
+    "category": "languages",
+    "homepage": "https://go.dev/",
+    "documentation": "https://go.dev/doc/",
+    "license": "BSD-3-Clause",
+    "vendor": "The Go Authors",
+    "tags": [
+      "golang",
+      "compiler",
+      "language"
+    ],
+    "install_specs": [
+      {
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        },
+        "backend": "winget",
+        "native_id": "GoLang.Go",
+        "source": {
+          "id": "winget",
+          "name": "WinGet community manifests",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/microsoft/winget-pkgs"
+        },
+        "privilege": "native_prompt",
+        "review": {
+          "url": "https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/GoLang/Go",
+          "checked_on": "2026-11-29"
+        },
+        "notes": [
+          "Installs the Go SDK and command-line tools using the Windows installer."
+        ]
+      }
+    ],
+    "detection": [
+      {
+        "executable": "go",
+        "version_args": [
+          "version"
+        ],
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        }
+      }
+    ],
+    "environment_guidance": []
+  }
+}

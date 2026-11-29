@@ -45,6 +45,11 @@ def pending_native_qualification(
         and spec.native_id
         in {
             "astral-sh.uv",
+            "GoLang.Go",
+            "DenoLand.Deno",
+            "Oven-sh.Bun",
+            "Ninja-build.Ninja",
+            "Neovim.Neovim",
             "BrechtSanders.WinLibs.POSIX.UCRT",
             "BurntSushi.ripgrep.MSVC",
             "Docker.DockerDesktop",
