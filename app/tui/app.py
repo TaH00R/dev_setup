@@ -135,7 +135,8 @@ class DevSetupApp(App[None]):
                 starters = tuple(
                     (package.id, package.name)
                     for package in self.services.catalog.packages
-                    if any(
+                    if package.id in {"git", "python", "java", "nodejs", "dotnet-sdk"}
+                    and any(
                         spec.support.supports(self.services.host)
                         and self.services.workflow_support(
                             spec, OperationAction.INSTALL

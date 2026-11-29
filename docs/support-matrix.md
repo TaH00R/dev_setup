@@ -29,7 +29,7 @@ grant installation-planning or mutation support.
 
 ## Application workflow support (milestone 16, in progress)
 
-Windows x64 starter installs are enabled for the five curated WinGet mappings
+Windows x64 installs are enabled for the fourteen curated WinGet mappings
 listed in the README. Other package mutations remain gated in planning and
 execution. Clean-machine installation qualification remains pending.
 
@@ -37,7 +37,7 @@ execution. Clean-machine installation qualification remains pending.
 | --- | --- | --- | --- | --- |
 | APT, reviewed Ubuntu 24.04 mappings | Implemented | Implemented | Root Ubuntu x86_64 smoke, Git upgrade, download cancellation/recovery, controlled verification failure, origin/URL/key-drift rejection, fresh-index authentication and cached/signed-release tampering rejection observed | Disabled; remaining native qualification gates pending |
 | Homebrew core/cask, reviewed macOS ARM64 mappings | Implemented | Implemented | Implemented with mocked evidence | Disabled; native qualification pending for each source/action |
-| WinGet | Implemented | Inventory, verification and live discovery implemented | Source, candidate and installer revalidation | Starter installs on Windows x64 |
+| WinGet | Implemented | Inventory, verification and live discovery implemented | Source, candidate and installer revalidation | Reviewed catalog installs on Windows x64 |
 | Scoop, pacman, DNF, zypper, apk, Flatpak | Implemented where declared below | Read-only inventory implemented; live discovery where a provider exists | Read-only identity/version verification implemented; transaction review not enabled | Disabled |
 | Chocolatey, MacPorts, Snap | Deferred | Deferred | Deferred | Disabled |
 

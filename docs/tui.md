@@ -27,7 +27,7 @@ execution. Verify requests are available separately.
 
 On Windows x64 the Dashboard offers direct buttons for starter tools. Choose a
 tool to open its review. Cancel has initial focus. Scroll through the details, then choose Install to
-authorize the exact plan. If the tool requires an administrator prompt, select
+authorize the exact plan. Queued changes use the **Approve changes** button. If the tool requires an administrator prompt, select
 the permission checkbox first. Use Tab or Shift+Tab to move between controls,
 Space to toggle the checkbox, Enter to activate a button, and Escape to cancel. The Dashboard scans installed tools at startup and recommends missing starter tools. Press F5 to rescan. Explore keeps version overrides,
 queue controls and source inspection under **Source, version and other actions**.
@@ -39,7 +39,7 @@ the core. A menu or successfully constructed command does not establish support.
 
 Installed refreshes native inventory and exposes mapped tools for inspection.
 Updates checks reviewed candidates and prepares combined upgrade review. Inventory
-errors are displayed explicitly. Windows x64 enables reviewed starter installs through WinGet.
+errors are displayed explicitly. Windows x64 enables reviewed catalog installs through WinGet.
 Installed lists catalog matches and successful PATH version observations. Refresh
 errors remain visible on Installed without hiding results from working sources.
 See [inventory coverage](inventory.md) for sources and limitations.

@@ -40,9 +40,19 @@ def pending_native_qualification(
         and spec.backend == spec.source.id == "winget"
         and spec.source.kind == SourceKind.CURATED
         and spec.source.url == "https://github.com/microsoft/winget-pkgs"
+        and spec.review is not None
         and spec.native_id
         in {
+            "astral-sh.uv",
+            "BrechtSanders.WinLibs.POSIX.UCRT",
+            "BurntSushi.ripgrep.MSVC",
+            "Docker.DockerDesktop",
             "Git.Git",
+            "GitHub.cli",
+            "Google.PlatformTools",
+            "Kitware.CMake",
+            "Microsoft.VisualStudioCode",
+            "PostgreSQL.PostgreSQL.17",
             "Python.Python.3.14",
             "OpenJS.NodeJS.LTS",
             "Microsoft.OpenJDK.21",
@@ -51,7 +61,7 @@ def pending_native_qualification(
     ):
         return None
     return (
-        f"{spec.backend} {action.value} is awaiting native qualification for this platform and source. "
+        f"{spec.backend} {action.value} for {spec.native_id} from {spec.source.id} is awaiting native qualification for this platform and source. "
         "Search, inventory and read-only verification remain available."
     )
 

@@ -30,10 +30,18 @@ def transaction_inspection(value: TransactionInspection) -> str:
 
 
 def package_review(plan: ReviewedPlan) -> tuple[str, bool]:
+    if plan.plan.issues:
+        return "\n".join(
+            [
+                "This plan is blocked.",
+                *(
+                    f"Blocked: {issue.code.value}: {issue.message}"
+                    for issue in plan.plan.issues
+                ),
+            ]
+        ), False
     lines = ["Review the selected source, exact commands and native effects."]
     elevation = False
-    for issue in plan.plan.issues:
-        lines.append(f"Blocked: {issue.code.value}: {issue.message}")
     for item, prepared in zip(plan.plan.items, plan.prepared):
         version = "unknown"
         if item.spec.version:

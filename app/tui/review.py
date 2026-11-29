@@ -49,26 +49,20 @@ class Review(ModalScreen[Decision | None]):
             yield Label(plain(self.title_text), markup=False)
             yield TextArea(plain(self.content), read_only=True, id="review-text")
             yield Checkbox(
-                "I reviewed and approve these changes",
-                id="consent",
-                disabled=not self.ready,
-            )
-            yield Checkbox(
-                "Allow the native administrator prompt",
+                "Allow administrator prompt to continue",
                 id="elevation",
                 disabled=not self.elevation,
             )
             with Horizontal():
                 yield Button("Cancel", id="decline")
                 yield Button(
-                    "Install" if self.install_button else "Proceed",
+                    "Install" if self.install_button else "Approve changes",
                     id="approve",
                     variant="primary",
                     disabled=True,
                 )
 
     def on_mount(self) -> None:
-        self.query_one("#consent", Checkbox).display = not self.install_button
         self.query_one("#elevation", Checkbox).display = self.elevation
         self.on_checkbox_changed()
         self.query_one("#decline", Button).focus()
@@ -76,7 +70,6 @@ class Review(ModalScreen[Decision | None]):
     def on_checkbox_changed(self) -> None:
         self.query_one("#approve", Button).disabled = not (
             self.ready
-            and (self.install_button or self.query_one("#consent", Checkbox).value)
             and (not self.elevation or self.query_one("#elevation", Checkbox).value)
         )
 

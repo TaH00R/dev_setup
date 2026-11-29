@@ -45,8 +45,10 @@ Use Tab/Shift+Tab to move focus, arrows and Enter for navigation, Ctrl+F to sear
 F5 to refresh, Ctrl+C to request cancellation and Ctrl+Q to quit. Shutdown waits
 for owned work to finish or stop. Terminal metadata is rendered as plain text.
 
-On Windows x64 with WinGet, Explore supports reviewed installation of Git, Python
-3.14, Node.js LTS, OpenJDK 21 and the .NET 10 SDK for C# and ASP.NET Core.
+On Windows x64 with WinGet, Explore supports installation for all 14 curated
+Windows mappings. These include Python, Node.js LTS, OpenJDK, .NET, Git, CMake,
+GCC, VS Code, PostgreSQL, Docker Desktop, GitHub CLI, uv, ripgrep and Android
+Platform Tools. Each install requires a successful native review.
 The Dashboard lists detected development tools and recommends missing starter tools. Choose a recommendation, review the version and source, allow the
 administrator prompt if needed, and select **Install**. **Browse all tools**
 opens search. Expand **Source, version and other actions** in Explore for

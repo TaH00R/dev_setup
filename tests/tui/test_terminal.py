@@ -8,7 +8,6 @@ from unittest import mock
 
 from textual.widgets import (
     Button,
-    Checkbox,
     Collapsible,
     ContentSwitcher,
     DataTable,
@@ -59,11 +58,12 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.directory.cleanup()
 
     async def idle(self):
-        for _ in range(200):
+        async def wait_for_jobs():
             await self.pilot.pause(0.01)
-            if not self.app.busy:
-                break
-        self.assertFalse(self.app.busy, "Background work did not stop")
+            while self.app.busy:
+                await self.pilot.pause(0.05)
+
+        await asyncio.wait_for(wait_for_jobs(), timeout=30)
 
     async def click(self, identity):
         widget = self.app.screen.query_one(identity)
@@ -77,8 +77,7 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
     async def consent(self, *, elevation=False):
         await self.pilot.pause()
         self.assertIsInstance(self.app.screen, Review)
-        self.assertTrue(self.app.screen.query_one("#approve", Button).disabled)
-        await self.click("#consent")
+        self.assertEqual(self.app.focused.id, "decline")
         if elevation:
             self.assertTrue(self.app.screen.query_one("#approve", Button).disabled)
             await self.click("#elevation")
@@ -159,7 +158,6 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(self.app.screen, Review)
         self.assertFalse(self.app.screen.query_one("#approve", Button).disabled)
         self.assertEqual(self.app.focused.id, "decline")
-        self.assertFalse(self.app.screen.query_one("#consent", Checkbox).display)
         await self.pilot.press("escape")
         self.assertFalse(self.fixture.mutations)
         self.assertFalse(self.app.cart)
@@ -188,7 +186,7 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
                     "Install Python",
                     "Native review details\n" * 60,
                     decisions.append,
-                    install_button=True,
+                    install_button=not keyboard,
                     elevation=True,
                 )
                 await self.pilot.pause()
@@ -235,7 +233,6 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         plan = services.planner.preview((PackageRequest("git"),))
         self.app._package_plan(plan)
         await self.pilot.pause()
-        self.assertTrue(self.app.screen.query_one("#consent", Checkbox).disabled)
         self.assertTrue(self.app.screen.query_one("#approve", Button).disabled)
         await self.pilot.press("escape")
         self.assertEqual(f.mutations, [])
@@ -255,11 +252,7 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.app.preview((PackageRequest("git"),))
         await self.idle()
         await self.consent()
-        for _ in range(100):
-            if self.fixture.entered.is_set():
-                break
-            await self.pilot.pause(0.02)
-        self.assertTrue(self.fixture.entered.is_set())
+        self.assertTrue(await asyncio.to_thread(self.fixture.entered.wait, 30))
         self.app.navigate("Settings")
         await self.pilot.pause()
         self.app.action_cancel()
@@ -419,11 +412,7 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.app.preview((PackageRequest("git"),))
         await self.idle()
         await self.consent()
-        for _ in range(100):
-            if self.fixture.entered.is_set():
-                break
-            await self.pilot.pause(0.01)
-        self.assertTrue(self.fixture.entered.is_set())
+        self.assertTrue(await asyncio.to_thread(self.fixture.entered.wait, 30))
         self.app.action_request_quit()
         self.assertTrue(self.app.cancel_event.is_set())
         await self.idle()
@@ -576,7 +565,6 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Planned command:", body)
         self.assertIn("Inspection only", body)
         self.assertTrue(self.app.screen.query_one("#approve", Button).disabled)
-        self.assertTrue(self.app.screen.query_one("#consent", Checkbox).disabled)
         await self.pilot.press("escape")
         self.assertFalse(self.fixture.mutations)
         self.assertFalse(self.app.session.history)

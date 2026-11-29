@@ -21,6 +21,7 @@ from services.catalog.loader import load_catalog
 from services.catalog.service import CatalogService
 from services.desktop import DesktopServices
 from services.records import PackageRequest, PlanConsent
+from services.support import pending_native_qualification
 from system.commands import CommandResult
 from system.runner import CommandRunner
 
@@ -121,6 +122,31 @@ class WinGetInspectionTests(unittest.TestCase):
         self.assertFalse(hasattr(value.command, "argv"))
         self.assertFalse(self.services.planner.preview((request,)).plan.ready)
         self.assertTrue(all(not command.mutates for command in self.commands))
+
+    def test_each_shipped_windows_install_reaches_review_for_its_exact_native_id(self):
+        self.installed = []
+        for package in self.catalog.packages:
+            for spec in package.install_specs:
+                if spec.backend != "winget" or not spec.support.supports(
+                    self.adapter.host
+                ):
+                    continue
+                with self.subTest(package=package.id):
+                    self.output = SHOW.replace("[Git.Git]", f"[{spec.native_id}]")
+                    plan = self.services.planner.preview((PackageRequest(package.id),))
+                    self.assertTrue(plan.plan.ready, plan.plan.issues)
+                    self.assertIn(spec.native_id, plan.prepared[-1].command.argv)
+                    self.assertTrue(plan.plan.requires_consent)
+        self.assertTrue(all(not c.mutates for c in self.commands))
+
+    def test_unknown_or_unreviewed_mapping_cannot_enable_install(self):
+        for spec in (
+            replace(self.spec, native_id="Unreviewed.Tool"),
+            replace(self.spec, review=None),
+        ):
+            reason = pending_native_qualification(spec, OperationAction.INSTALL)
+            self.assertIsNotNone(reason)
+            self.assertIn(spec.native_id, reason)
 
     def test_source_url_identity_type_and_trust_must_match(self):
         for key, value in [
