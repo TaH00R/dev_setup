@@ -4,13 +4,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
+from models.package import SourceKind
 from models.planning import OperationAction
+from models.platform import Architecture, OperatingSystem
 from models.specs import InstallSpec
 
 MutationPolicy = Callable[[InstallSpec, OperationAction], str | None]
 
 
 class SupportLevel(str, Enum):
+    AVAILABLE = "available"
     COMMAND_ONLY = "command_only"
     READ_ONLY = "read_only"
     UNQUALIFIED = "unqualified"
@@ -30,8 +33,23 @@ def pending_native_qualification(
 ) -> str | None:
     if action == OperationAction.VERIFY:
         return None
-    # No native qualification evidence has yet been reviewed for any scope.
-    # A successful smoke artifact must never silently enable a production action.
+    if (
+        action == OperationAction.INSTALL
+        and spec.support.os == OperatingSystem.WINDOWS
+        and spec.support.architectures == (Architecture.X86_64,)
+        and spec.backend == spec.source.id == "winget"
+        and spec.source.kind == SourceKind.CURATED
+        and spec.source.url == "https://github.com/microsoft/winget-pkgs"
+        and spec.native_id
+        in {
+            "Git.Git",
+            "Python.Python.3.14",
+            "OpenJS.NodeJS.LTS",
+            "Microsoft.OpenJDK.21",
+            "Microsoft.DotNet.SDK.10",
+        }
+    ):
+        return None
     return (
         f"{spec.backend} {action.value} is awaiting native qualification for this platform and source. "
         "Search, inventory and read-only verification remain available."
@@ -39,7 +57,12 @@ def pending_native_qualification(
 
 
 def workflow_support(
-    backend: str, action: OperationAction, *, inspector: bool, command: bool
+    backend: str,
+    action: OperationAction,
+    *,
+    inspector: bool,
+    command: bool,
+    spec: InstallSpec | None = None,
 ) -> WorkflowSupport:
     if not inspector:
         return WorkflowSupport(
@@ -61,6 +84,13 @@ def workflow_support(
             action,
             SupportLevel.UNSUPPORTED,
             "The native backend does not support this action.",
+        )
+    if spec and pending_native_qualification(spec, action) is None:
+        return WorkflowSupport(
+            backend,
+            action,
+            SupportLevel.AVAILABLE,
+            "Available with reviewed WinGet source and explicit consent.",
         )
     return WorkflowSupport(
         backend,

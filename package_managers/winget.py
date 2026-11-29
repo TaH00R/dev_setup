@@ -1,13 +1,45 @@
 """WinGet exact-ID commands restricted to the reviewed community source."""
 
+import ctypes
+import os
 import re
+import shutil
+from pathlib import Path
 
 from models.errors import ErrorCode
-from models.platform import OperatingSystem
+from models.platform import OperatingSystem, Platform
 from models.specs import InstallSpec, PrivilegeRequirement
 from system.commands import Command
 
-from .base import AdapterError, BackendAction, Capabilities, PackageManager
+from .base import AdapterError, BackendAction, Capabilities, Finder, PackageManager
+
+
+def find_winget(name: str) -> str | None:
+    """Resolve App Installer's registered binary so review can hash the executable."""
+    if os.name != "nt":
+        return shutil.which(name)
+    kernel = ctypes.windll.kernel32
+    family = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"
+    count = ctypes.c_uint32()
+    length = ctypes.c_uint32()
+    ref = ctypes.byref
+    insufficient_buffer = 122
+    packages = kernel.GetPackagesByPackageFamily
+    if packages(family, ref(count), None, ref(length), None) == insufficient_buffer:
+        names = (ctypes.c_wchar_p * count.value)()
+        buffer = ctypes.create_unicode_buffer(length.value)
+        if packages(family, ref(count), names, ref(length), buffer) == 0:
+            for full_name in names:
+                size = ctypes.c_uint32()
+                path_for = kernel.GetPackagePathByFullName
+                if path_for(full_name, ref(size), None) != insufficient_buffer:
+                    continue
+                directory = ctypes.create_unicode_buffer(size.value)
+                if path_for(full_name, ref(size), directory) == 0:
+                    candidate = Path(directory.value) / name
+                    if candidate.is_file():
+                        return str(candidate)
+    return shutil.which(name)
 
 
 class WinGet(PackageManager):
@@ -18,6 +50,9 @@ class WinGet(PackageManager):
         frozenset(BackendAction),
         frozenset({BackendAction.INSTALL, BackendAction.UPGRADE, BackendAction.SHOW}),
     )
+
+    def __init__(self, host: Platform, *, find: Finder | None = None) -> None:
+        super().__init__(host, find=find or find_winget)
 
     def validate_spec(self, action: BackendAction, spec: InstallSpec) -> None:
         super().validate_spec(action, spec)

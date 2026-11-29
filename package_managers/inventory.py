@@ -142,6 +142,7 @@ class ReadOnlyInventory(NativeInspector):
                 target = Path(directory) / "installed.json"
                 query = replace(
                     command,
+                    timeout_seconds=120,
                     argv=(
                         command.argv[0],
                         "export",

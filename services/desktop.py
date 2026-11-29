@@ -108,6 +108,7 @@ class DesktopServices:
         return workflow_support(
             spec.backend,
             action,
+            spec=spec,
             inspector=any(i.adapter.id == spec.backend for i in self.inspectors)
             or (
                 action == OperationAction.VERIFY

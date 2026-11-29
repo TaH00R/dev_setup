@@ -142,7 +142,7 @@ class WinGetInspector(NativeInspector):
                     and bool(url.hostname)
                     and not url.username
                     and not url.password
-                    and not url.fragment
+                    and url.fragment in ("", "winget")
                     and url.port in (None, 443)
                     and "\\" not in fields["Installer Url"]
                     and not any(c.isspace() for c in fields["Installer Url"])
@@ -155,7 +155,13 @@ class WinGetInspector(NativeInspector):
                 )
             if re.fullmatch(r"[0-9a-fA-F]{64}", fields["Installer SHA256"]) is None:
                 raise _fail("WinGet did not report a valid installer SHA-256.")
-            if re.fullmatch(r"[a-z][a-z0-9-]{0,31}", fields["Installer Type"]) is None:
+            if (
+                re.fullmatch(
+                    r"[a-z][a-z0-9-]{0,31}(?: \([a-z][a-z0-9-]{0,31}\))?",
+                    fields["Installer Type"],
+                )
+                is None
+            ):
                 raise _fail("WinGet reported an unsupported installer type format.")
             # Fingerprint the complete output, including native dependency and
             # agreement sections. Any metadata drift requires a new review.

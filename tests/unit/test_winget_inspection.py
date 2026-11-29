@@ -169,6 +169,13 @@ class WinGetInspectionTests(unittest.TestCase):
                 OperationAction.INSTALL,
             )
 
+    def test_native_portable_archive_installer_type_is_supported(self):
+        self.output = SHOW.replace(
+            "Installer Type: inno", "Installer Type: portable (zip)"
+        )
+        review = self.inspector.review(self.spec, OperationAction.INSTALL)
+        self.assertIn("Selected installer type: portable (zip)", review.changes)
+
     def test_removal_uses_one_installed_version_and_no_installer_lookup(self):
         value = self.services.inspect_transaction(
             PackageRequest("git", OperationAction.UNINSTALL, "winget", "winget"),
@@ -206,28 +213,49 @@ class WinGetInspectionTests(unittest.TestCase):
             self.inspector.review(self.spec, OperationAction.INSTALL)
         self.assertEqual(error.exception.error.code, ErrorCode.TIMEOUT)
 
-    def test_experimental_plan_revalidates_metadata_before_any_mutation(self):
-        # A guarded qualification caller can build a plan, but changed native
-        # dependency/installer metadata must stop it before installation dispatch.
+    def test_starter_install_revalidates_metadata_before_any_mutation(self):
         self.installed = []
-        service = DesktopServices(
-            self.catalog,
-            self.adapter.host,
-            (self.adapter,),
-            (self.inspector,),
-            self.runner,
-            require_native_qualification=False,
-        )
-        plan = service.planner.preview(
-            (PackageRequest("git", OperationAction.INSTALL, "winget", "winget"),)
-        )
+        service = self.services
+        plan = service.planner.preview((PackageRequest("git"),))
         self.assertTrue(plan.plan.ready)
-        blocked = self.services.operations.execute(
-            plan, consent=PlanConsent(plan, True, True)
-        )
-        self.assertEqual(blocked.operations[0].state, OperationState.FAILED)
-        self.assertTrue(all(not command.mutates for command in self.commands))
         self.output = SHOW.replace("Example.Dependency", "Other.Dependency")
         report = service.operations.execute(plan, consent=PlanConsent(plan, True, True))
         self.assertEqual(report.operations[0].state, OperationState.FAILED)
         self.assertTrue(all(not command.mutates for command in self.commands))
+
+    def test_approved_starter_install_dispatches_pinned_command_and_verifies(self):
+        self.installed = []
+        self.output = SHOW.replace("git.exe", "git.exe#winget")
+        read = self.runner.run.side_effect
+        mutations = []
+
+        def dispatch(command, **kwargs):
+            if not command.mutates:
+                return read(command, **kwargs)
+            self.assertTrue(kwargs["approval"].permits(command))
+            self.assertEqual(
+                command.argv[1:],
+                (
+                    "install",
+                    "--id",
+                    "Git.Git",
+                    "--exact",
+                    "--version",
+                    "2.50.0",
+                    "--source",
+                    "winget",
+                    "--disable-interactivity",
+                ),
+            )
+            mutations.append(command)
+            self.installed.append({"PackageIdentifier": "Git.Git", "Version": "2.50.0"})
+            return CommandResult(command.preview(), utc_now(), utc_now(), 0)
+
+        self.runner.run.side_effect = dispatch
+        plan = self.services.planner.preview((PackageRequest("git"),))
+        self.assertTrue(plan.plan.ready)
+        report = self.services.operations.execute(
+            plan, consent=PlanConsent(plan, True, True)
+        )
+        self.assertEqual(report.operations[0].state, OperationState.SUCCEEDED)
+        self.assertEqual(len(mutations), 1)
