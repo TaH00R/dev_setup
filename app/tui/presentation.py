@@ -52,14 +52,14 @@ def package_review(plan: ReviewedPlan) -> tuple[str, bool]:
                 f"Dependencies: {', '.join(item.dependencies) or 'none'}",
             )
         )
-        lines.extend(item.changes)
-        if item.skip_reason:
-            lines.append(item.skip_reason)
         if prepared.command:
             command = prepared.command
             lines.append("Command: " + repr(command.preview().display_args))
             lines.append("Privileges: " + command.privilege.value)
             elevation |= command.privilege != PrivilegeRequirement.NONE
+        if item.skip_reason:
+            lines.append(item.skip_reason)
+        lines.extend(item.changes)
     lines.append(
         "\nRead-only verification; no installation or system settings are changed."
         if plan.plan.items

@@ -21,9 +21,15 @@ redacted and session-only; audit history stores operation metadata, not raw outp
 
 Explore identifies curated versus live results and retains source/native IDs.
 Live results are browse-only until a reviewed catalog mapping exists. Select a
-curated package and its platform/backend/source, then add install, upgrade or
+curated package. The compatible source is selected automatically. Choose **Review install** for a single tool or add install, upgrade or
 removal requests to the Queue. Review the combined dependency-aware plan before
 execution. Verify requests are available separately.
+
+On Windows x64 the Dashboard offers direct buttons for starter tools. Choose a
+tool to open its review. Cancel has initial focus. Press Install to authorize
+the exact plan. A separate checkbox appears when an administrator prompt is
+required. The Dashboard scans installed tools at startup and recommends missing starter tools. Press F5 to rescan. Explore keeps version overrides,
+queue controls and source inspection under **Source, version and other actions**.
 
 The review includes exact commands, candidate versions, provenance, dependencies,
 privileges, effects and unsupported reasons. Consent defaults to decline; native
@@ -33,10 +39,8 @@ the core. A menu or successfully constructed command does not establish support.
 
 Installed refreshes native inventory and exposes mapped tools for inspection.
 Updates checks reviewed candidates and prepares combined upgrade review. Inventory
-errors are displayed explicitly. The normal application currently keeps package
-mutations disabled while qualification is incomplete. Installed supports native
-inventory on each listed backend and Windows registered applications. PATH-detected
-catalog tools appear as executable observations, with unknown ownership. Refresh
+errors are displayed explicitly. Windows x64 enables reviewed starter installs through WinGet.
+Installed lists catalog matches and successful PATH version observations. Refresh
 errors remain visible on Installed without hiding results from working sources.
 See [inventory coverage](inventory.md) for sources and limitations.
 Explore's Verify action uses [fresh native inventory](verification.md), including

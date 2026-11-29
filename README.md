@@ -45,10 +45,14 @@ Use Tab/Shift+Tab to move focus, arrows and Enter for navigation, Ctrl+F to sear
 F5 to refresh, Ctrl+C to request cancellation and Ctrl+Q to quit. Shutdown waits
 for owned work to finish or stop. Terminal metadata is rendered as plain text.
 
-Support depends on the native backend and platform. Package mutation qualification
-is still pending, so production install/update/remove controls explain that gate;
-they do not silently bypass it. Windows inventory/orchestration remains follow-up
-work. The TUI preserves the core's consent, verification and recovery protections.
+On Windows x64 with WinGet, Explore supports reviewed installation of Git, Python
+3.14, Node.js LTS, OpenJDK 21 and the .NET 10 SDK for C# and ASP.NET Core.
+The Dashboard lists detected development tools and recommends missing starter tools. Choose a recommendation, review the version and source, allow the
+administrator prompt if needed, and select **Install**. **Browse all tools**
+opens search. Expand **Source, version and other actions** in Explore for
+version selection or a multi-tool queue. Installed shows catalog tools matched by native identity or observed
+through a successful PATH version check. Windows upgrades and removals remain
+pending native qualification. The WinGet inspector currently reads English metadata.
 See the [support matrix](docs/support-matrix.md), [terminal guide](docs/tui.md) and
 [roadmap](steps.md) for implemented workflows and remaining work.
 

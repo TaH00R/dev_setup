@@ -56,6 +56,7 @@ from services.environments import (
     starter_presets,
 )
 from services.records import ExecutionReport, PackageRequest, ReviewedPlan
+from services.support import SupportLevel
 from system.commands import OutputSnapshot
 
 from .actions import Actions
@@ -68,7 +69,6 @@ T = TypeVar("T")
 
 class DevSetupApp(App[None]):
     TITLE = "Dev Setup"
-    SUB_TITLE = "Developer tools · reviewed changes · verified results"
     BINDINGS = [
         ("ctrl+q", "request_quit", "Quit"),
         ("ctrl+c", "cancel", "Cancel work"),
@@ -82,6 +82,9 @@ class DevSetupApp(App[None]):
     ContentSwitcher { width: 1fr; }
     VerticalScroll { padding: 1 2; }
     DataTable { height: 12; margin: 1 0; }
+    #recommended-tools { grid-size: 2; grid-rows: 3; height: auto; }
+    .starter-tool { width: 1fr; margin-bottom: 0; }
+    .section-title { text-style: bold; margin-bottom: 1; }
     #details { min-height: 5; margin: 1 0; }
     .actions { height: auto; min-height: 3; }
     Button { margin: 0 1 1 0; min-width: 10; }
@@ -129,7 +132,19 @@ class DevSetupApp(App[None]):
         with Horizontal(id="layout"):
             yield ListView(*(ListItem(Label(name)) for name in PAGES), id="navigation")
             with ContentSwitcher(initial="dashboard", id="pages"):
-                yield from pages()
+                starters = tuple(
+                    (package.id, package.name)
+                    for package in self.services.catalog.packages
+                    if any(
+                        spec.support.supports(self.services.host)
+                        and self.services.workflow_support(
+                            spec, OperationAction.INSTALL
+                        ).level
+                        == SupportLevel.AVAILABLE
+                        for spec in package.install_specs
+                    )
+                )
+                yield from pages(starters)
         yield Static("Loading…", id="status", markup=False)
         yield Footer()
 
@@ -161,12 +176,17 @@ class DevSetupApp(App[None]):
     def navigate(self, name: str) -> None:
         self.query_one("#pages", ContentSwitcher).current = name.lower()
         self.query_one("#navigation", ListView).index = PAGES.index(name.title())
+        if (
+            name in {"Dashboard", "Installed", "Updates"}
+            and self.refresh_on_start
+            and self.snapshot is None
+            and not self.busy
+        ):
+            self.action_refresh()
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         if event.list_view.id == "navigation" and event.list_view.index is not None:
-            self.query_one("#pages", ContentSwitcher).current = PAGES[
-                event.list_view.index
-            ].lower()
+            self.navigate(PAGES[event.list_view.index])
 
     def _opened(self, value: object) -> None:
         settings = self.session.settings
@@ -188,7 +208,18 @@ class DevSetupApp(App[None]):
             self.session.warning
             or "Ready · Select a page with the arrow keys and Enter"
         )
-        if self.refresh_on_start:
+        current_page = self.query_one("#pages", ContentSwitcher).current
+        if current_page == "dashboard":
+            starters = self.query(".starter-tool")
+            (
+                starters.first(Button)
+                if starters
+                else self.query_one("#browse-tools", Button)
+            ).focus()
+        if (
+            current_page in {"dashboard", "installed", "updates"}
+            and self.refresh_on_start
+        ):
             self.action_refresh()
 
     def run_job(
@@ -236,6 +267,10 @@ class DevSetupApp(App[None]):
         self._drain_logs()
         self.status(failure or self.session.warning or title + " completed")
         if failure:
+            if title == "Refresh inventory" and self.snapshot is None:
+                self.query_one("#dashboard-installed", Static).update(
+                    "Inventory unavailable. Press F5 to retry."
+                )
             self.notify(plain(failure), severity="error", timeout=10)
         elif done and not self.closing:
             done(value)
@@ -282,6 +317,27 @@ class DevSetupApp(App[None]):
         if not isinstance(value, DesktopSnapshot):
             return
         self.snapshot = value
+        installed_ids = {row.package_id for row in value.installed}
+        names = sorted(
+            package.name
+            for package in self.services.catalog.packages
+            if package.id in installed_ids
+        )
+        summary = ", ".join(names) if names else "No catalog tools detected."
+        if value.inventory.errors:
+            summary += " Some inventory sources were unavailable."
+        self.query_one("#dashboard-installed", Static).update(plain(summary))
+        buttons = list(self.query(".starter-tool").results(Button))
+        for button in buttons:
+            button.display = bool(
+                button.id and button.id.removeprefix("starter-") not in installed_ids
+            )
+        if buttons:
+            self.query_one("#dashboard-recommendations", Static).update(
+                ""
+                if any(button.display for button in buttons)
+                else "All starter tools detected."
+            )
         rows = [
             (
                 str(i),
@@ -507,6 +563,8 @@ class DevSetupApp(App[None]):
             self.query_one("#details", Static).update(plain("\n".join(details)))
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        if self.closing or self.reviewing or not event.select.is_attached:
+            return
         if event.select.id == "category":
             for cancel in self.search_events.values():
                 cancel.set()
@@ -522,7 +580,7 @@ class DevSetupApp(App[None]):
             self._load_manifest(self.presets[int(event.value)])
 
     def _request(self, action: OperationAction) -> PackageRequest:
-        if not self.selection:
+        if not self.selection or self._selected("catalog") != "p-" + self.selection:
             raise ValueError("Select a curated package first.")
         package = self.services.catalog.get(self.selection)
         source = self.query_one("#source", Select).value
@@ -555,14 +613,19 @@ class DevSetupApp(App[None]):
             ],
         )
 
-    def preview(self, requests: tuple[PackageRequest, ...]) -> None:
+    def preview(
+        self, requests: tuple[PackageRequest, ...], *, direct_install: bool = False
+    ) -> None:
         if not requests:
             self.notify("Add packages to the queue first.", severity="warning")
             return
+        observations = self.snapshot.inventory.detections if self.snapshot else ()
         self.run_job(
             "Resolve combined plan",
-            lambda cancel: self.services.planner.preview(requests, cancel=cancel),
-            self._package_plan,
+            lambda cancel: self.services.planner.preview(
+                requests, cancel=cancel, observations=observations
+            ),
+            lambda plan: self._package_plan(plan, direct_install=direct_install),
         )
 
     def _show_review(
@@ -573,6 +636,7 @@ class DevSetupApp(App[None]):
         *,
         ready: bool = True,
         elevation: bool = False,
+        install_button: bool = False,
     ) -> None:
         self.reviewing = True
 
@@ -581,17 +645,37 @@ class DevSetupApp(App[None]):
             if decision and not self.closing:
                 apply(decision)
 
-        self.push_screen(Review(title, body, ready=ready, elevation=elevation), decided)
+        self.push_screen(
+            Review(
+                title,
+                body,
+                ready=ready,
+                elevation=elevation,
+                install_button=install_button,
+            ),
+            decided,
+        )
 
-    def _package_plan(self, value: object) -> None:
+    def _package_plan(self, value: object, *, direct_install: bool = False) -> None:
         if not isinstance(value, ReviewedPlan):
             return
         text, elevation = package_review(value)
+        title = "Package plan"
+        if direct_install and value.plan.items:
+            package = self.services.catalog.get(value.plan.items[-1].package_id)
+            if package:
+                title = f"Install {package.name}"
+            if value.plan.ready and all(item.skip_reason for item in value.plan.items):
+                self.notify(
+                    f"{package.name if package else 'This tool'} is already installed."
+                )
+                return
         self._show_review(
-            "Package plan",
+            title,
             text,
             lambda decision: self._execute(value, decision),
             ready=value.plan.ready,
+            install_button=direct_install and value.plan.ready,
             elevation=elevation,
         )
 
@@ -665,7 +749,9 @@ class DevSetupApp(App[None]):
                     else ""
                 )
             )
-        self.cart.clear()
+        if isinstance(value, ExecutionReport):
+            for operation in value.operations:
+                self.cart.pop(operation.item.package_id, None)
         self._cart()
         if not self.closing:
             self.action_refresh()

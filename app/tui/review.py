@@ -30,10 +30,17 @@ class Review(ModalScreen[Decision | None]):
     """
 
     def __init__(
-        self, title: str, content: str, *, ready: bool = True, elevation: bool = False
+        self,
+        title: str,
+        content: str,
+        *,
+        ready: bool = True,
+        elevation: bool = False,
+        install_button: bool = False,
     ) -> None:
         super().__init__()
         self.title_text, self.content = title, content
+        self.install_button = install_button
         self.ready, self.elevation = ready, elevation
 
     def compose(self) -> ComposeResult:
@@ -52,15 +59,23 @@ class Review(ModalScreen[Decision | None]):
             )
             with Horizontal():
                 yield Button("Cancel", id="decline")
-                yield Button("Proceed", id="approve", variant="primary", disabled=True)
+                yield Button(
+                    "Install" if self.install_button else "Proceed",
+                    id="approve",
+                    variant="primary",
+                    disabled=True,
+                )
 
     def on_mount(self) -> None:
+        self.query_one("#consent", Checkbox).display = not self.install_button
+        self.query_one("#elevation", Checkbox).display = self.elevation
+        self.on_checkbox_changed()
         self.query_one("#decline", Button).focus()
 
     def on_checkbox_changed(self) -> None:
         self.query_one("#approve", Button).disabled = not (
             self.ready
-            and self.query_one("#consent", Checkbox).value
+            and (self.install_button or self.query_one("#consent", Checkbox).value)
             and (not self.elevation or self.query_one("#elevation", Checkbox).value)
         )
 

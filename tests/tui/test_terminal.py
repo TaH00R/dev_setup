@@ -9,6 +9,7 @@ from unittest import mock
 from textual.widgets import (
     Button,
     Checkbox,
+    Collapsible,
     ContentSwitcher,
     DataTable,
     Input,
@@ -86,7 +87,7 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_default_dark_navigation_and_small_terminal(self):
         self.assertEqual(self.app.theme, "textual-dark")
-        self.assertEqual(self.app.query_one("#catalog", DataTable).row_count, 14)
+        self.assertEqual(self.app.query_one("#catalog", DataTable).row_count, 15)
         for page in PAGES:
             self.app.navigate(page)
             await self.pilot.pause()
@@ -126,9 +127,9 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.app.navigate("Installed")
         await self.pilot.pause()
         table = self.app.query_one("#installed-table", DataTable)
-        self.assertEqual(table.row_count, 2)
-        self.assertIn("executable", str(table.get_row_at(1)))
-        self.assertIn("PATH observation", str(table.get_row_at(1)))
+        self.assertEqual(table.row_count, 1)
+        self.assertIn("executable", str(table.get_row_at(0)))
+        self.assertIn("PATH observation", str(table.get_row_at(0)))
         self.assertIn(
             "Example manager is not installed",
             str(self.app.query_one("#inventory-status", Static).render()),
@@ -147,6 +148,36 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.app.query_one("#search", Input).value = ""
         await self.pilot.pause(0.4)
         self.assertNotIn("p-git", self.app.search_rows)
+
+    async def test_review_install_opens_selected_tool_without_changing_queue(self):
+        self.app.navigate("Explore")
+        table = self.app.query_one("#catalog", DataTable)
+        table.move_cursor(row=table.get_row_index("p-git"))
+        await self.pilot.pause()
+        await self.click("#install-now")
+        await self.idle()
+        self.assertIsInstance(self.app.screen, Review)
+        self.assertFalse(self.app.screen.query_one("#approve", Button).disabled)
+        self.assertEqual(self.app.focused.id, "decline")
+        self.assertFalse(self.app.screen.query_one("#consent", Checkbox).display)
+        await self.pilot.press("escape")
+        self.assertFalse(self.fixture.mutations)
+        self.assertFalse(self.app.cart)
+
+    async def test_direct_install_requires_separate_elevation(self):
+        self.app._show_review(
+            "Install Python",
+            "WinGet requires a native prompt.",
+            lambda decision: None,
+            elevation=True,
+            install_button=True,
+        )
+        await self.pilot.pause()
+        self.assertTrue(self.app.screen.query_one("#approve", Button).disabled)
+        await self.click("#elevation")
+        self.assertFalse(self.app.screen.query_one("#approve", Button).disabled)
+        await self.pilot.press("escape")
+        self.assertFalse(self.fixture.mutations)
 
     async def test_declining_plan_never_dispatches(self):
         self.app.preview((PackageRequest("git"),))
@@ -400,6 +431,8 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         table.move_cursor(row=table.get_row_index("p-git"))
         await self.pilot.pause()
         self.assertEqual(self.app.selection, "git")
+        self.app.query_one("#advanced-tools", Collapsible).collapsed = False
+        await self.pilot.pause()
         await self.click("#add-install")
         self.assertEqual(self.app.cart["git"].backend, "homebrew")
         self.app.navigate("Queue")
@@ -423,6 +456,8 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.app.selection, "git")
         self.assertEqual(self.app.query_one("#source", Select).value, source)
         self.assertEqual(self.app.query_one("#package-version", Input).value, "2.0")
+        self.app.query_one("#advanced-tools", Collapsible).collapsed = False
+        await self.pilot.pause()
         await self.click("#add-install")
         self.assertEqual(self.app.cart["git"].version.value, "2.0")
 
@@ -485,6 +520,8 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         table.move_cursor(row=table.get_row_index("p-git"))
         await self.pilot.pause()
         self.app.query_one("#package-version", Input).value = "2.50"
+        self.app.query_one("#advanced-tools", Collapsible).collapsed = False
+        await self.pilot.pause()
         await self.click("#verify")
         await self.idle()
         self.assertIsInstance(self.app.screen, Review)
@@ -503,6 +540,8 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         table = self.app.query_one("#catalog", DataTable)
         table.move_cursor(row=table.get_row_index("p-git"))
         await self.pilot.pause()
+        self.app.query_one("#advanced-tools", Collapsible).collapsed = False
+        await self.pilot.pause()
         await self.click("#inspect-transaction")
         await self.idle()
         self.assertIsInstance(self.app.screen, Review)
@@ -515,3 +554,51 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         await self.pilot.press("escape")
         self.assertFalse(self.fixture.mutations)
         self.assertFalse(self.app.session.history)
+
+
+class WindowsDashboardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_home_recommends_missing_starters_after_startup_inventory(self):
+        asyncio.get_running_loop().set_debug(False)
+        from app.bootstrap import create_services
+        from models.platform import Architecture, OperatingSystem, Platform
+
+        host = Platform(OperatingSystem.WINDOWS, Architecture.X86_64)
+        with mock.patch("app.bootstrap.detect_platform", return_value=host):
+            services = create_services()
+        from models.inventory import InventoryReport
+        from services.desktop import DesktopSnapshot, InstalledRow
+
+        installed = InstalledRow("Git.Git", ("1",), "winget", None, "git", None)
+        snapshot = DesktopSnapshot((), InventoryReport((), (), ()), (installed,))
+        app = DevSetupApp(services)
+        with (
+            mock.patch.object(services, "refresh", return_value=snapshot) as refresh,
+            mock.patch.object(app, "preview") as preview,
+        ):
+            async with app.run_test(size=(80, 24)) as pilot:
+                for _ in range(100):
+                    await pilot.pause(0.01)
+                    if not app.busy:
+                        break
+                self.assertEqual(
+                    {button.id for button in app.query(".starter-tool")},
+                    {
+                        "starter-python",
+                        "starter-nodejs",
+                        "starter-java",
+                        "starter-dotnet-sdk",
+                        "starter-git",
+                    },
+                )
+                await pilot.pause()
+                self.assertTrue(await pilot.click("#starter-python", offset=(2, 1)))
+                await pilot.pause()
+                preview.assert_called_once_with(
+                    (PackageRequest("python"),), direct_install=True
+                )
+                refresh.assert_called_once()
+                self.assertFalse(app.query_one("#starter-git", Button).display)
+                self.assertIn(
+                    "Git", str(app.query_one("#dashboard-installed").render())
+                )
+                app.action_request_quit()

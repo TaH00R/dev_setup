@@ -40,6 +40,16 @@ class Actions:
     def handle(self, action: str) -> None:
         if action in {"refresh", "refresh-installed"}:
             self.app.action_refresh()
+        elif action == "browse-tools":
+            self.app.action_search()
+        elif action.startswith("starter-"):
+            self.app.preview(
+                (PackageRequest(action.removeprefix("starter-")),), direct_install=True
+            )
+        elif action == "install-now":
+            self.app.preview(
+                (self.app._request(OperationAction.INSTALL),), direct_install=True
+            )
         elif action == "inspect-transaction":
             selected = self.app.query_one("#inspect-action", Select).value
             request = self.app._request(OperationAction(str(selected)))

@@ -2,8 +2,17 @@
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.containers import Horizontal, VerticalScroll
-from textual.widgets import Button, Checkbox, DataTable, Input, Select, Static, TextArea
+from textual.containers import Grid, Horizontal, VerticalScroll
+from textual.widgets import (
+    Button,
+    Checkbox,
+    Collapsible,
+    DataTable,
+    Input,
+    Select,
+    Static,
+    TextArea,
+)
 
 PAGES = (
     "Dashboard",
@@ -22,13 +31,29 @@ def table(identity: str) -> DataTable[Text]:
     return DataTable(id=identity, cursor_type="row", zebra_stripes=True)
 
 
-def pages() -> ComposeResult:
+def pages(starters: tuple[tuple[str, str], ...]) -> ComposeResult:
     with VerticalScroll(id="dashboard"):
+        yield Static("Installed tools", classes="section-title")
         yield Static(
-            "Detecting platform and loading local state…", id="system", markup=False
+            "Checking installed tools...", id="dashboard-installed", markup=False
         )
-        yield Button("Refresh inventory", id="refresh", variant="primary")
-        yield Static("", id="backends", markup=False)
+        yield Static("Recommended", classes="section-title")
+        yield Static(
+            "" if starters else "Browse the catalog for tools on this platform.",
+            id="dashboard-recommendations",
+            markup=False,
+        )
+        if starters:
+            with Grid(id="recommended-tools"):
+                for package_id, name in starters:
+                    yield Button(
+                        name, id="starter-" + package_id, classes="starter-tool"
+                    )
+        yield Button("Browse all tools", id="browse-tools", variant="primary")
+        with Collapsible(title="System and package managers"):
+            yield Static("Loading system information...", id="system", markup=False)
+            yield Button("Refresh inventory", id="refresh")
+            yield Static("", id="backends", markup=False)
     with VerticalScroll(id="explore"):
         yield Input(
             placeholder="Search curated tools and available native sources", id="search"
@@ -38,35 +63,42 @@ def pages() -> ComposeResult:
         )
         yield Static("", id="search-status", markup=False)
         yield table("catalog")
-        yield Select(
-            [("Choose a package", "none")], value="none", allow_blank=False, id="source"
-        )
-        yield Static(
-            "Select a package to inspect its source and platform support.",
-            id="details",
-            markup=False,
-        )
-        yield Input(
-            placeholder="Optional exact package version; leave blank for reviewed candidate",
-            id="package-version",
-        )
-        with Horizontal(classes="actions"):
-            yield Button("Add install", id="add-install")
-            yield Button("Add upgrade", id="add-upgrade")
-            yield Button("Add removal", id="add-uninstall", variant="warning")
-            yield Button("Verify", id="verify")
-        yield Button("Review combined plan", id="preview", variant="primary")
-        yield Select(
-            [
-                ("Inspect installation", "install"),
-                ("Inspect upgrade", "upgrade"),
-                ("Inspect removal", "uninstall"),
-            ],
-            value="install",
-            allow_blank=False,
-            id="inspect-action",
-        )
-        yield Button("Inspect native transaction", id="inspect-transaction")
+        yield Button("Review install", id="install-now", variant="primary")
+        with Collapsible(
+            title="Source, version and other actions", id="advanced-tools"
+        ):
+            yield Select(
+                [("Choose a package", "none")],
+                value="none",
+                allow_blank=False,
+                id="source",
+            )
+            yield Static(
+                "Select a package to inspect its source and platform support.",
+                id="details",
+                markup=False,
+            )
+            yield Input(
+                placeholder="Optional exact package version; leave blank for reviewed candidate",
+                id="package-version",
+            )
+            with Horizontal(classes="actions"):
+                yield Button("Add install", id="add-install")
+                yield Button("Add upgrade", id="add-upgrade")
+                yield Button("Add removal", id="add-uninstall", variant="warning")
+                yield Button("Verify", id="verify")
+            yield Button("Review combined plan", id="preview", variant="primary")
+            yield Select(
+                [
+                    ("Inspect installation", "install"),
+                    ("Inspect upgrade", "upgrade"),
+                    ("Inspect removal", "uninstall"),
+                ],
+                value="install",
+                allow_blank=False,
+                id="inspect-action",
+            )
+            yield Button("Inspect native transaction", id="inspect-transaction")
     with VerticalScroll(id="installed"):
         yield Button("Refresh installed tools", id="refresh-installed")
         yield Static("", id="inventory-status", markup=False)
