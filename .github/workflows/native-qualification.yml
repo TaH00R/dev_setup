@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       approve_native_changes:
-        description: 'Approve package changes, private index refreshes, DPKG interruption and pending-package repair on disposable hosted runners only'
+        description: 'Approve APT/Homebrew and Windows ripgrep changes (including removing a pre-existing test package), private index refreshes and DPKG repair on disposable hosted runners only'
         type: boolean
         required: true
         default: false
@@ -13,6 +13,40 @@ permissions:
   contents: read
 
 jobs:
+  winget:
+    if: ${{ inputs.approve_native_changes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [smoke, upgrade]
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      DEV_SETUP_WINGET_PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exercise approved disposable WinGet lifecycle
+        shell: python
+        run: |
+          import os, subprocess, sys
+          profile = os.environ['DEV_SETUP_WINGET_PROFILE']
+          if profile not in {'smoke', 'upgrade'}:
+              raise SystemExit('Unsupported WinGet qualification profile.')
+          arguments = [sys.executable, '-m', 'scripts.qualify_native',
+                       '--backend', 'winget', '--approve-native-changes',
+                       '--output', 'native-winget-' + profile + '.json']
+          if profile == 'upgrade':
+              arguments.append('--winget-upgrade')
+          subprocess.run(arguments, check=True, shell=False)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-winget-${{ matrix.profile }}-pending
+          path: native-winget-${{ matrix.profile }}.json
+          if-no-files-found: warn
   apt:
     if: ${{ inputs.approve_native_changes }}
     runs-on: ubuntu-24.04

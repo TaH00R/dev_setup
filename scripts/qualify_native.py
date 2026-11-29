@@ -66,11 +66,28 @@ def disposable_guard(
         and hosted
     ):
         return
+    elif (
+        backend == "winget"
+        and host.os == OperatingSystem.WINDOWS
+        and host.architecture == Architecture.X86_64
+        and not container
+        and not root
+        and hosted
+        and environment.get("RUNNER_OS") == "Windows"
+        and environment.get("RUNNER_ARCH") == "X64"
+        and environment.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+    ):
+        return
     raise ValueError("This host does not match the disposable qualification scope.")
 
 
 def manager_version(backend: str, output: str) -> str:
     first = output.splitlines()[0] if output else ""
+    if backend == "winget":
+        match = re.fullmatch(r"v([0-9][A-Za-z0-9.+~:_-]{0,79})", first)
+        if match is None:
+            raise ValueError("Native manager version could not be identified safely.")
+        return match.group(1)
     prefix = "apt" if backend == "apt" else "Homebrew"
     match = re.fullmatch(
         re.escape(prefix) + r" ([0-9][A-Za-z0-9.+~:_-]{0,79})(?: .*)?", first
@@ -299,13 +316,78 @@ def apt_upgrade_baseline(
     raise ValueError("No older reviewed native version is currently available.")
 
 
+def winget_upgrade_baseline(
+    inspector: object, services: DesktopServices
+) -> PackageVersion:
+    """Use a reviewed, explicitly re-resolved historical ripgrep version.
+
+    Native list ordering supplies recency; no Python semver ordering is guessed.
+    """
+    from package_managers.winget_inspection import WinGetInspector
+
+    if not isinstance(inspector, WinGetInspector):
+        raise ValueError(
+            "WinGet upgrade qualification requires its reviewed inspector."
+        )
+    package = services.catalog.get("ripgrep")
+    if package is None:
+        raise ValueError("The fixed upgrade package is absent.")
+    mappings = tuple(
+        s
+        for s in package.install_specs
+        if s.backend == "winget" and s.support.supports(services.host)
+    )
+    if len(mappings) != 1:
+        raise ValueError("Select one reviewed WinGet upgrade mapping.")
+    spec = mappings[0]
+    current = inspector.review(spec, OperationAction.UPGRADE)
+    command = inspector.adapter.show(spec)
+    output = inspector.read(replace(command, argv=command.argv + ("--versions",)), None)
+    lines = output.splitlines()
+    if (
+        len(lines) < 4
+        or re.fullmatch(r"Found .+ \[" + re.escape(spec.native_id) + r"\]", lines[0])
+        is None
+        or lines[1] != "Version"
+        or re.fullmatch(r"-+", lines[2]) is None
+    ):
+        raise ValueError("WinGet version ordering could not be read safely.")
+    versions = lines[3:]
+    if any(
+        re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+~:_-]{0,255}", version) is None
+        for version in versions
+    ) or len(set(versions)) != len(versions):
+        raise ValueError("WinGet versions are invalid or ambiguous.")
+    baseline = PackageVersion("14.1.1")
+    if (
+        not current.version
+        or not versions
+        or current.version != versions[0]
+        or baseline.value not in versions[1:]
+    ):
+        raise ValueError("The reviewed older WinGet baseline is unavailable.")
+    resolved = inspector.review(
+        replace(spec, version=baseline), OperationAction.INSTALL
+    )
+    if resolved.version != baseline.value:
+        raise ValueError("WinGet did not resolve the exact baseline version.")
+    return baseline
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Disposable smoke only. Approval includes the selected profile's native package changes or private signed-index refreshes."
     )
-    parser.add_argument("--backend", choices=("apt", "homebrew"), required=True)
+    parser.add_argument(
+        "--backend", choices=("apt", "homebrew", "winget"), required=True
+    )
     parser.add_argument("--approve-native-changes", action="store_true")
     profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument(
+        "--winget-upgrade",
+        action="store_true",
+        help="Install reviewed ripgrep 14.1.1 then verify a real native upgrade on an explicitly approved disposable Windows runner.",
+    )
     profiles.add_argument(
         "--apt-dpkg-repair",
         action="store_true",
@@ -348,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.winget_upgrade and args.backend != "winget":
+        parser.error("--winget-upgrade requires --backend winget")
     if (
         args.apt_dpkg_repair
         or args.apt_dpkg
@@ -384,10 +468,14 @@ def main(argv: list[str] | None = None) -> int:
         "architecture": host.architecture.value,
         "os_version": host.distribution.version
         if host.distribution
+        else platform.win32_ver()[1]
+        if host.os == OperatingSystem.WINDOWS
         else platform.mac_ver()[0],
         "recorded_at": utc_now().isoformat(),
         "checks": checks,
-        "profile": "apt-dpkg-repair"
+        "profile": "winget-upgrade"
+        if args.winget_upgrade
+        else "apt-dpkg-repair"
         if args.apt_dpkg_repair
         else "apt-dpkg"
         if args.apt_dpkg
@@ -426,6 +514,8 @@ def main(argv: list[str] | None = None) -> int:
                 from package_managers.apt import APT
                 from package_managers.homebrew import Homebrew
                 from package_managers.inspection import APTInspector, HomebrewInspector
+                from package_managers.winget import WinGet
+                from package_managers.winget_inspection import WinGetInspector
                 from scripts.apt_dpkg_checks import TransactionAPT, exercise_apt_dpkg
                 from scripts.apt_failure_checks import (
                     DownloadLimitedAPT,
@@ -433,6 +523,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
                 runner = CommandRunner()
+                if args.backend == "winget":
+                    runner = CommandRunner(capture_bytes=8 * 1024 * 1024)
                 adapter = (
                     TransactionAPT(host)
                     if args.apt_dpkg or args.apt_dpkg_repair
@@ -440,11 +532,15 @@ def main(argv: list[str] | None = None) -> int:
                     if args.apt_failures
                     else APT(host)
                     if args.backend == "apt"
+                    else WinGet(host)
+                    if args.backend == "winget"
                     else Homebrew(host)
                 )
                 inspector = (
                     APTInspector(adapter, runner)
                     if isinstance(adapter, APT)
+                    else WinGetInspector(adapter, runner)
+                    if isinstance(adapter, WinGet)
                     else HomebrewInspector(adapter, runner)
                 )
                 version = runner.run(adapter.version())
@@ -474,6 +570,8 @@ def main(argv: list[str] | None = None) -> int:
                 baseline = (
                     apt_upgrade_baseline(inspector, services)
                     if args.apt_upgrade and isinstance(inspector, APTInspector)
+                    else winget_upgrade_baseline(inspector, services)
+                    if args.winget_upgrade
                     else None
                 )
                 if args.apt_dpkg or args.apt_dpkg_repair:
