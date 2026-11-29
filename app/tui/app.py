@@ -83,13 +83,13 @@ class DevSetupApp(App[None]):
     VerticalScroll { padding: 1 2; }
     DataTable { height: 12; margin: 1 0; }
     #recommended-tools { grid-size: 2; grid-rows: 3; height: auto; }
-    .starter-tool { width: 1fr; margin-bottom: 0; }
+    #recommended-tools .starter-tool { width: 1fr; margin-bottom: 0; }
     .section-title { text-style: bold; margin-bottom: 1; }
     #details { min-height: 5; margin: 1 0; }
     .actions { height: auto; min-height: 3; }
-    Button { margin: 0 1 1 0; min-width: 10; }
+    #layout Button { margin: 0 1 1 0; min-width: 10; }
     Input, Select { margin-bottom: 1; }
-    TextArea { height: 12; margin: 1 0; }
+    #layout TextArea { height: 12; margin: 1 0; }
     #status { height: auto; max-height: 3; background: $boost; padding: 0 1; }
     #system, #backends { padding: 1; }
     """

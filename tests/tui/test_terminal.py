@@ -179,6 +179,32 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         await self.pilot.press("escape")
         self.assertFalse(self.fixture.mutations)
 
+    async def test_compact_review_accepts_mouse_and_keyboard_approval(self):
+        for size, keyboard in (((80, 24), False), ((60, 16), True)):
+            with self.subTest(size=size):
+                await self.pilot.resize_terminal(*size)
+                decisions = []
+                self.app._show_review(
+                    "Install Python",
+                    "Native review details\n" * 60,
+                    decisions.append,
+                    install_button=True,
+                    elevation=True,
+                )
+                await self.pilot.pause()
+                self.assertEqual(self.app.focused.id, "decline")
+                screen = self.app.screen
+                self.assertTrue(screen.query_one("#approve", Button).disabled)
+                if keyboard:
+                    await self.pilot.press("shift+tab", "space", "tab", "tab", "enter")
+                else:
+                    self.assertTrue(await self.pilot.click("#elevation"))
+                    await self.pilot.pause()
+                    self.assertFalse(screen.query_one("#approve", Button).disabled)
+                    self.assertTrue(await self.pilot.click("#approve", offset=(2, 1)))
+                await self.pilot.pause()
+                self.assertEqual([decision.elevation for decision in decisions], [True])
+
     async def test_declining_plan_never_dispatches(self):
         self.app.preview((PackageRequest("git"),))
         await self.idle()

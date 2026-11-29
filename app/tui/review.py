@@ -22,11 +22,12 @@ class Review(ModalScreen[Decision | None]):
     BINDINGS = [("escape", "decline", "Cancel")]
     DEFAULT_CSS = """
     Review { align: center middle; }
-    Review > Vertical { width: 85%; height: 85%; border: thick $accent;
-        background: $surface; padding: 1 2; }
-    Review TextArea { height: 1fr; margin: 1 0; }
+    Review > Vertical { width: 94%; max-width: 100; height: 95%; border: solid $accent;
+        background: $surface; padding: 0 1; }
+    Review TextArea { height: 1fr; min-height: 1; margin: 0; }
     Review Horizontal { height: 3; }
     Review Checkbox { height: auto; }
+    Review Button { min-width: 9; margin-right: 1; }
     """
 
     def __init__(

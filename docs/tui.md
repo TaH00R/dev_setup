@@ -26,14 +26,14 @@ removal requests to the Queue. Review the combined dependency-aware plan before
 execution. Verify requests are available separately.
 
 On Windows x64 the Dashboard offers direct buttons for starter tools. Choose a
-tool to open its review. Cancel has initial focus. Press Install to authorize
-the exact plan. A separate checkbox appears when an administrator prompt is
-required. The Dashboard scans installed tools at startup and recommends missing starter tools. Press F5 to rescan. Explore keeps version overrides,
+tool to open its review. Cancel has initial focus. Scroll through the details, then choose Install to
+authorize the exact plan. If the tool requires an administrator prompt, select
+the permission checkbox first. Use Tab or Shift+Tab to move between controls,
+Space to toggle the checkbox, Enter to activate a button, and Escape to cancel. The Dashboard scans installed tools at startup and recommends missing starter tools. Press F5 to rescan. Explore keeps version overrides,
 queue controls and source inspection under **Source, version and other actions**.
 
 The review includes exact commands, candidate versions, provenance, dependencies,
-privileges, effects and unsupported reasons. Consent defaults to decline; native
-administrator prompting requires a second checkbox. A blocked plan cannot be
+privileges, effects and unsupported reasons. Administrator prompts require separate consent. A blocked plan cannot be
 approved. The TUI uses the same [native qualification gate](support-matrix.md) as
 the core. A menu or successfully constructed command does not establish support.
 
