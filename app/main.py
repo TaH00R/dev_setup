@@ -38,6 +38,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         command.add_argument(
             "--directory", type=Path, help="Read another local catalog directory"
         )
+    from app.cli import COMMANDS, add_commands
+
+    add_commands(commands)
     commands.add_parser(
         "legacy", help="Open the preserved installer menu (can change your system)"
     )
@@ -79,6 +82,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         legacy_main()
         return 0
+    if args.command in COMMANDS:
+        from app.cli import run
+
+        return run(args)
     try:
         packages = load_catalog(args.directory)
     except CatalogValidationError as error:

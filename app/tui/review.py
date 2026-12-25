@@ -1,16 +1,16 @@
 """Explicit keyboard-accessible consent with separate elevation approval."""
 
-import re
 from dataclasses import dataclass
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Label, TextArea
 
+from app.text import plain as plain
 
-def plain(value: object) -> str:
-    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", str(value))
+from .widgets import Toggle, button
 
 
 @dataclass(frozen=True)
@@ -19,16 +19,10 @@ class Decision:
 
 
 class Review(ModalScreen[Decision | None]):
-    BINDINGS = [("escape", "decline", "Cancel")]
-    DEFAULT_CSS = """
-    Review { align: center middle; }
-    Review > Vertical { width: 94%; max-width: 100; height: 95%; border: solid $accent;
-        background: $surface; padding: 0 1; }
-    Review TextArea { height: 1fr; min-height: 1; margin: 0; }
-    Review Horizontal { height: 3; }
-    Review Checkbox { height: auto; }
-    Review Button { min-width: 9; margin-right: 1; }
-    """
+    BINDINGS = [
+        Binding("escape", "decline", "Cancel"),
+        Binding("ctrl+q", "app.request_quit", "Quit", show=False, priority=True),
+    ]
 
     def __init__(
         self,
@@ -38,38 +32,50 @@ class Review(ModalScreen[Decision | None]):
         ready: bool = True,
         elevation: bool = False,
         install_button: bool = False,
+        approve_label: str | None = None,
+        danger: bool = False,
+        display_only: bool = False,
     ) -> None:
-        super().__init__()
+        super().__init__(classes="dialog")
         self.title_text, self.content = title, content
-        self.install_button = install_button
+        self.approve_label = approve_label or (
+            "Install" if install_button else "Approve changes"
+        )
         self.ready, self.elevation = ready, elevation
+        self.danger, self.display_only = danger, display_only
 
     def compose(self) -> ComposeResult:
         with Vertical():
-            yield Label(plain(self.title_text), markup=False)
-            yield TextArea(plain(self.content), read_only=True, id="review-text")
-            yield Checkbox(
-                "Allow administrator prompt to continue",
+            yield Label(plain(self.title_text), markup=False, classes="dialog-title")
+            yield TextArea(
+                plain(self.content), read_only=True, id="review-text", compact=True
+            )
+            yield Toggle(
+                "Allow the administrator prompt for this plan",
                 id="elevation",
                 disabled=not self.elevation,
             )
-            with Horizontal():
-                yield Button("Cancel", id="decline")
-                yield Button(
-                    "Install" if self.install_button else "Approve changes",
-                    id="approve",
-                    variant="primary",
+            with Horizontal(classes="actions"):
+                yield button("Close" if self.display_only else "Cancel", "decline")
+                yield button(
+                    self.approve_label,
+                    "approve",
+                    "error" if self.danger else "primary",
                     disabled=True,
                 )
 
     def on_mount(self) -> None:
+        self.set_class(bool(getattr(self.app, "ascii_only", False)), "-ascii")
+        self.set_class(self.danger, "-danger")
         self.query_one("#elevation", Checkbox).display = self.elevation
+        self.query_one("#approve", Button).display = not self.display_only
         self.on_checkbox_changed()
         self.query_one("#decline", Button).focus()
 
     def on_checkbox_changed(self) -> None:
         self.query_one("#approve", Button).disabled = not (
             self.ready
+            and not self.display_only
             and (not self.elevation or self.query_one("#elevation", Checkbox).value)
         )
 

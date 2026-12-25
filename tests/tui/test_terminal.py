@@ -1,9 +1,7 @@
 import asyncio
-import tempfile
 import threading
 import unittest
 from dataclasses import replace
-from pathlib import Path
 from unittest import mock
 
 from textual.widgets import (
@@ -18,74 +16,22 @@ from textual.widgets import (
 from app.tui.app import DevSetupApp
 from app.tui.pages import PAGES
 from app.tui.review import Review, plain
+from app.tui.widgets import Grid
 from models.errors import ErrorCode
 from models.inventory import InstalledPackage, Inventory
 from models.planning import OperationAction
-from package_managers.base import AdapterError
+from package_managers.base import AdapterError, Availability
 from persistence.store import StateStore
 from services.desktop import DesktopServices
 from services.environments import load_manifest
 from services.inventory import InventorySource
 from services.records import PackageRequest
-from tests.fixtures.desktop import DesktopFixture
+from tests.fixtures.terminal import TerminalCase
 
 
-class TerminalTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        asyncio.get_running_loop().set_debug(False)
-        self.directory = tempfile.TemporaryDirectory()
-        self.root = Path(self.directory.name)
-        self.fixture = DesktopFixture(self.root)
-        detector = mock.patch("services.inventory.shutil.which", return_value=None)
-        detector.start()
-        self.addCleanup(detector.stop)
-        self.app = DevSetupApp(
-            self.fixture.services,
-            state_path=self.root / "state.sqlite3",
-            auto_refresh=False,
-        )
-        self.context = self.app.run_test(size=(130, 55))
-        self.pilot = await self.context.__aenter__()
-        await self.idle()
-
-    async def asyncTearDown(self):
-        self.fixture.release.set()
-        self.app.cancel_event.set()
-        await self.idle()
-        self.app.action_request_quit()
-        await self.pilot.pause()
-        await self.context.__aexit__(None, None, None)
-        self.directory.cleanup()
-
-    async def idle(self):
-        async def wait_for_jobs():
-            await self.pilot.pause(0.01)
-            while self.app.busy:
-                await self.pilot.pause(0.05)
-
-        await asyncio.wait_for(wait_for_jobs(), timeout=30)
-
-    async def click(self, identity):
-        widget = self.app.screen.query_one(identity)
-        widget.focus(scroll_visible=False)
-        widget.scroll_visible(immediate=True)
-        await self.pilot.pause()
-        await self.pilot.wait_for_scheduled_animations()
-        self.assertTrue(await self.pilot.click(identity, offset=(2, 1)))
-        await self.pilot.pause()
-
-    async def consent(self, *, elevation=False):
-        await self.pilot.pause()
-        self.assertIsInstance(self.app.screen, Review)
-        self.assertEqual(self.app.focused.id, "decline")
-        if elevation:
-            self.assertTrue(self.app.screen.query_one("#approve", Button).disabled)
-            await self.click("#elevation")
-        self.assertFalse(self.app.screen.query_one("#approve", Button).disabled)
-        await self.click("#approve")
-
+class TerminalTests(TerminalCase):
     async def test_default_dark_navigation_and_small_terminal(self):
-        self.assertEqual(self.app.theme, "textual-dark")
+        self.assertEqual(self.app.theme, "workbench-dark")
         self.assertEqual(
             self.app.query_one("#catalog", DataTable).row_count,
             len(self.fixture.services.catalog.packages),
@@ -131,10 +77,15 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         table = self.app.query_one("#installed-table", DataTable)
         self.assertEqual(table.row_count, 1)
         self.assertIn("executable", str(table.get_row_at(0)))
-        self.assertIn("PATH observation", str(table.get_row_at(0)))
+        self.assertIn("On PATH", str(table.get_row_at(0)))
         self.assertIn(
             "Example manager is not installed",
             str(self.app.query_one("#inventory-status", Static).render()),
+        )
+        self.assertTrue(self.app.query_one("#queue-installed-uninstall").disabled)
+        self.assertIn(
+            "No native package identity",
+            str(self.app.query_one("#installed-reason", Static).render()),
         )
 
     async def test_search_filters_preserve_curated_identity_without_installing(self):
@@ -202,7 +153,7 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(await self.pilot.click("#elevation"))
                     await self.pilot.pause()
                     self.assertFalse(screen.query_one("#approve", Button).disabled)
-                    self.assertTrue(await self.pilot.click("#approve", offset=(2, 1)))
+                    self.assertTrue(await self.pilot.click("#approve", offset=(2, 0)))
                 await self.pilot.pause()
                 self.assertEqual([decision.elevation for decision in decisions], [True])
 
@@ -285,20 +236,23 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         await self.idle()
         self.assertEqual((project / ".python-version").read_text().strip(), "3.14.0")
 
-    async def test_developer_profile_selection_previews_its_packages(self):
+    async def test_profile_comparison_queues_only_missing_tools(self):
+        self.fixture.install("git", "1.0")
         self.app.navigate("Presets")
-        self.app.query_one("#preset", Select).value = "2"
         await self.pilot.pause()
-        self.assertEqual(self.app._manifest().name, "Python Developer")
-        self.assertEqual(
-            [p.package_id for p in self.app._manifest().packages],
-            ["git", "python", "uv", "vscode"],
-        )
-        await self.click("#manifest-preview")
+        self.app.query_one("#profiles", Grid).select("starter:2")
+        await self.pilot.pause()
+        self.assertEqual(self.app.manifest.name, "Python Developer")
+        await self.click("#profile-compare")
         await self.idle()
-        self.assertIsInstance(self.app.screen, Review)
-        self.assertIn("python", self.app.screen.content)
-        await self.pilot.press("escape")
+        states = {item.id: item.state.value for item in self.app.drift.items}
+        self.assertEqual(states["git"], "installed")
+        self.assertEqual(states["python"], "missing")
+        await self.click("#profile-queue")
+        await self.pilot.pause()
+        self.assertNotIn("git", self.app.cart)
+        self.assertEqual(list(self.app.cart), ["python", "uv", "vscode"])
+        self.assertEqual(self.app.current_page, "Queue")
         self.assertFalse(self.fixture.mutations)
 
     async def test_runtime_selector_picks_a_supported_runtime(self):
@@ -310,27 +264,44 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         await self.pilot.pause()
         self.assertEqual(self.app.query_one("#runtime-name", Input).value, "python")
 
-    async def test_manifest_export_import_and_runtime_choices_round_trip(self):
+    async def test_profile_is_created_exported_imported_and_extended(self):
         self.app.navigate("Presets")
-        self.app.query_one("#collection-name", Input).value = "My tools"
-        self.app.query_one("#collection-packages", Input).value = "git,cmake"
+        await self.click("#profile-new")
+        form = self.app.screen
+        form.chosen["packages"] = {"git", "cmake"}
+        await self.fill(name="My tools")
+        await self.idle()
+        self.assertEqual(self.app.profile_key, "saved:My tools")
+        self.assertEqual(
+            {p.package_id for p in self.app.session.store.load_profiles()[0].packages},
+            {"git", "cmake"},
+        )
         target = self.root / "tools.json"
-        self.app.query_one("#manifest-path", Input).value = str(target)
         await self.click("#manifest-export")
+        await self.fill(path=str(target))
         self.assertFalse(target.exists())
         await self.consent()
         await self.idle()
-        self.assertEqual(
-            tuple(p.package_id for p in load_manifest(target).packages),
-            ("git", "cmake"),
-        )
+        self.assertEqual(load_manifest(target), self.app.manifest)
+        await self.click("#profile-delete")
+        self.assertIn("not changed", self.app.screen.content)
+        await self.consent()
+        await self.idle()
+        self.assertFalse(self.app.session.profiles)
         await self.click("#manifest-import")
+        await self.fill(path=str(target))
+        await self.idle()
+        self.assertFalse(self.app.session.profiles)
+        self.assertIn("does not install anything", self.app.screen.content)
+        await self.consent()
         await self.idle()
         self.assertEqual(self.app.manifest.name, "My tools")
         self.app.navigate("Runtimes")
         self.app.query_one("#runtime-version", Input).value = "3.14.0"
         await self.click("#runtime-add")
+        await self.idle()
         self.assertEqual(self.app.manifest.runtimes[0].version, "3.14.0")
+        self.assertFalse(self.fixture.mutations)
 
     async def test_preferences_are_persisted_and_diagnostics_export_requires_review(
         self,
@@ -339,13 +310,13 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.app.query_one("#theme-choice", Select).value = "light"
         await self.click("#settings-save")
         await self.idle()
-        self.assertEqual(self.app.theme, "textual-light")
+        self.assertEqual(self.app.theme, "workbench-light")
         self.assertEqual(self.app.session.store.load_settings().theme, "light")
         await self.click("#diagnostics-preview")
         await self.idle()
         target = self.root / "diagnostics.json"
-        self.app.query_one("#diagnostics-path", Input).value = str(target)
         await self.click("#diagnostics-export")
+        await self.fill(path=str(target))
         self.assertFalse(target.exists())
         await self.consent()
         await self.idle()
@@ -423,6 +394,7 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
             self.fixture.services.host, self.fixture.runner, (manager,)
         )
         self.app.session.runtimes.lifecycle_store = self.app.session.store
+        self.app.session.runtime_availability = (manager.availability(),)
         self.app.navigate("Runtimes")
         self.app.query_one("#runtime-manager", Select).value = "uv"
         self.app.query_one("#runtime-version", Input).value = "3.14.0"
@@ -576,7 +548,9 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.app.session.history[0].action, "verify")
         self.assertEqual(self.app.session.history[0].state, "succeeded")
         self.assertEqual(reader.inventory.call_count, 2)
-        self.fixture.runner.run.assert_not_called()
+        self.assertTrue(
+            all(not c.args[0].mutates for c in self.fixture.runner.run.call_args_list)
+        )
         self.assertFalse(services.inspectors)
 
     async def test_native_transaction_inspection_is_display_only(self):
@@ -602,7 +576,7 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
 
 
 class WindowsDashboardTests(unittest.IsolatedAsyncioTestCase):
-    async def test_home_recommends_missing_starters_after_startup_inventory(self):
+    async def test_dashboard_reviews_missing_starters_after_startup_inventory(self):
         asyncio.get_running_loop().set_debug(False)
         from app.bootstrap import create_services
         from models.platform import Architecture, OperatingSystem, Platform
@@ -619,31 +593,31 @@ class WindowsDashboardTests(unittest.IsolatedAsyncioTestCase):
         with (
             mock.patch.object(services, "refresh", return_value=snapshot) as refresh,
             mock.patch.object(app, "preview") as preview,
+            mock.patch(
+                "package_managers.winget.WinGet.availability",
+                return_value=Availability("winget", True, "winget.exe"),
+            ),
         ):
             async with app.run_test(size=(80, 24)) as pilot:
-                for _ in range(100):
-                    await pilot.pause(0.01)
-                    if not app.busy:
-                        break
+
+                async def scanned():
+                    while app.snapshot is None or app.busy:
+                        await pilot.pause(0.05)
+
+                await asyncio.wait_for(scanned(), timeout=30)
+                starters = app.query_one("#starters", Grid)
                 self.assertEqual(
-                    {button.id for button in app.query(".starter-tool")},
-                    {
-                        "starter-python",
-                        "starter-nodejs",
-                        "starter-java",
-                        "starter-dotnet-sdk",
-                        "starter-git",
-                    },
+                    [key for key, _ in starters.data],
+                    ["git", "python", "java", "nodejs", "dotnet-sdk"],
                 )
+                self.assertIn("On PATH", starters.cells("git")[1])
+                self.assertIn("Available", starters.cells("python")[1])
                 await pilot.pause()
-                self.assertTrue(await pilot.click("#starter-python", offset=(2, 1)))
+                self.assertIs(app.focused, starters)
+                await pilot.press("down", "enter")
                 await pilot.pause()
                 preview.assert_called_once_with(
                     (PackageRequest("python"),), direct_install=True
                 )
                 refresh.assert_called_once()
-                self.assertFalse(app.query_one("#starter-git", Button).display)
-                self.assertIn(
-                    "Git", str(app.query_one("#dashboard-installed").render())
-                )
                 app.action_request_quit()

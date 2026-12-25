@@ -44,7 +44,7 @@ def smoke_test() -> int:
             assert app.query_one("#catalog", DataTable).row_count == len(
                 app.services.catalog.packages
             )
-            assert app.theme == "textual-dark"
+            assert app.theme == "workbench-dark"
             if app.busy:
                 raise RuntimeError("Standalone startup did not finish.")
             for page in PAGES:
@@ -60,6 +60,10 @@ def smoke_test() -> int:
             )
             await pilot.pause()
             await pilot.resize_terminal(140, 45)
+            # Exercise bundled themes, dialogs and help without native changes.
+            await pilot.press("escape", "question_mark")
+            await pilot.pause()
+            await pilot.press("escape")
             await pilot.press("ctrl+q")
             assert app.closing
 
