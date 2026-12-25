@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "fzf",
+    "name": "fzf",
+    "summary": "Interactive command-line fuzzy finder.",
+    "category": "utilities",
+    "homepage": "https://junegunn.github.io/fzf/",
+    "documentation": "https://github.com/junegunn/fzf",
+    "license": "MIT",
+    "vendor": "Junegunn Choi",
+    "tags": [
+      "search",
+      "terminal"
+    ],
+    "install_specs": [
+      {
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        },
+        "backend": "winget",
+        "native_id": "junegunn.fzf",
+        "source": {
+          "id": "winget",
+          "name": "WinGet community manifests",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/microsoft/winget-pkgs"
+        },
+        "privilege": "native_prompt",
+        "review": {
+          "url": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/j/junegunn/fzf/0.76.0/junegunn.fzf.installer.yaml",
+          "checked_on": "2026-12-25"
+        },
+        "notes": [
+          "Shell key bindings are not configured."
+        ]
+      },
+      {
+        "support": {
+          "os": "macos",
+          "architectures": [
+            "arm64"
+          ]
+        },
+        "backend": "homebrew",
+        "native_id": "fzf",
+        "source": {
+          "id": "homebrew-core",
+          "name": "Homebrew core",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/Homebrew/homebrew-core"
+        },
+        "privilege": "none",
+        "review": {
+          "url": "https://formulae.brew.sh/api/formula/fzf.json",
+          "checked_on": "2026-12-25"
+        },
+        "notes": [
+          "Shell key bindings and completion are optional and are not configured by Dev Setup."
+        ]
+      },
+      {
+        "support": {
+          "os": "linux",
+          "architectures": [
+            "x86_64"
+          ],
+          "distributions": [
+            "ubuntu"
+          ],
+          "distribution_versions": [
+            "24.04"
+          ]
+        },
+        "backend": "apt",
+        "native_id": "fzf",
+        "source": {
+          "id": "ubuntu-noble",
+          "name": "Ubuntu 24.04 repositories",
+          "kind": "curated",
+          "trust": "official_repository",
+          "url": "https://packages.ubuntu.com/noble/"
+        },
+        "privilege": "required",
+        "review": {
+          "url": "https://packages.ubuntu.com/noble/amd64/fzf",
+          "checked_on": "2026-12-25"
+        },
+        "notes": [
+          "Ubuntu universe package; its version can trail the upstream release.",
+          "Shell key bindings and completion are optional and are not configured by Dev Setup."
+        ]
+      },
+      {
+        "support": {
+          "os": "linux",
+          "architectures": [
+            "x86_64"
+          ],
+          "distributions": [
+            "arch"
+          ],
+          "distribution_versions": []
+        },
+        "backend": "pacman",
+        "native_id": "fzf",
+        "source": {
+          "id": "arch-extra",
+          "name": "Arch Linux Extra",
+          "kind": "curated",
+          "trust": "official_repository",
+          "url": "https://archlinux.org/packages/"
+        },
+        "privilege": "required",
+        "review": {
+          "url": "https://archlinux.org/packages/extra/x86_64/fzf/",
+          "checked_on": "2026-12-25"
+        },
+        "notes": [
+          "Rolling Arch repository; install assumes an already fully updated system. No repository refresh or partial/system upgrade is performed.",
+          "Shell key bindings and completion are optional and are not configured by Dev Setup."
+        ]
+      }
+    ],
+    "detection": [
+      {
+        "executable": "fzf",
+        "version_args": [
+          "--version"
+        ]
+      }
+    ],
+    "dependencies": [],
+    "environment_guidance": []
+  }
+}

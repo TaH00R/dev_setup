@@ -427,7 +427,7 @@ class InventoryReaderTests(unittest.TestCase):
         self.assertIsNone(plan.prepared[0].command)
         self.assertIsNone(plan.prepared[0].review)
         body, elevation = package_review(plan)
-        self.assertIn("Version: 2.50", body)
+        self.assertIn("Verify git 2.50", body)
         self.assertIn("repository authenticity", body)
         self.assertFalse(elevation)
         report = services.operations.execute(plan)

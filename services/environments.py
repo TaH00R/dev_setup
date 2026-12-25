@@ -6,10 +6,8 @@ import os
 import stat
 import tempfile
 from dataclasses import dataclass
-from functools import wraps
 from pathlib import Path
 from threading import Event
-from typing import Any, Callable, ParamSpec, TypeVar
 from uuid import uuid4
 
 from models.environment import (
@@ -18,142 +16,16 @@ from models.environment import (
     Manifest,
     ManifestPackage,
     ProjectConfigChoice,
-    RuntimeRequest,
 )
-from models.errors import ErrorCode
-from models.package import PackageVersion
-from package_managers.base import AdapterError
+from models.platform import Platform
+from models.specs import InstallSpec
+from services.catalog.service import CatalogService
+from services.manifests import EnvironmentError as EnvironmentError
+from services.manifests import load_manifest as load_manifest
+from services.manifests import save_manifest as save_manifest
+from services.manifests import validated as _validated
 from services.planning import Planner
 from services.records import PackageRequest, ReviewedPlan
-
-LIMIT = 262144
-
-
-class EnvironmentError(AdapterError):
-    """Expected, safe-to-display refusal; never includes file contents or paths."""
-
-    def __init__(self, message: str) -> None:
-        super().__init__(ErrorCode.UNSUPPORTED_OPERATION, message)
-
-
-P = ParamSpec("P")
-T = TypeVar("T")
-
-
-def _validated(function: Callable[P, T]) -> Callable[P, T]:
-    @wraps(function)
-    def wrapped(*args: P.args, **kwargs: P.kwargs) -> T:
-        try:
-            return function(*args, **kwargs)
-        except EnvironmentError:
-            raise
-        except (ValueError, TypeError, RecursionError) as exc:
-            raise EnvironmentError(
-                "Invalid environment data; review the supported schema, exact versions and project paths."
-            ) from exc
-
-    return wrapped
-
-
-def _object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise EnvironmentError("Duplicate manifest keys are unsupported.")
-        result[key] = value
-    return result
-
-
-def _fields(value: object, keys: set[str]) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) != keys:
-        raise EnvironmentError("Manifest fields do not match schema version 1.")
-    return value
-
-
-@_validated
-def load_manifest(path: Path) -> Manifest:
-    with path.open("rb") as stream:
-        raw = stream.read(LIMIT + 1)
-    if len(raw) > LIMIT:
-        raise EnvironmentError("Manifest exceeds 256 KiB.")
-    try:
-        obj = _fields(
-            json.loads(raw, object_pairs_hook=_object),
-            {
-                "schema_version",
-                "name",
-                "description",
-                "packages",
-                "runtimes",
-                "configurations",
-                "environment",
-            },
-        )
-        if type(obj["schema_version"]) is not int or obj["schema_version"] != 1:
-            raise EnvironmentError("Unsupported manifest schema version.")
-        for key in ("packages", "runtimes", "configurations", "environment"):
-            if not isinstance(obj[key], list) or len(obj[key]) > 200:
-                raise EnvironmentError("Manifest collections must be bounded arrays.")
-        packages = []
-        for value in obj["packages"]:
-            item = _fields(value, {"id", "version"})
-            version = item["version"]
-            if version is not None:
-                v = _fields(version, {"value", "channel"})
-                version = PackageVersion(v["value"], v["channel"])
-            packages.append(ManifestPackage(item["id"], version))
-        return Manifest(
-            obj["name"],
-            tuple(packages),
-            tuple(
-                RuntimeRequest(**_fields(v, {"manager", "runtime", "version"}))
-                for v in obj["runtimes"]
-            ),
-            obj["description"],
-            tuple(
-                ProjectConfigChoice(**_fields(v, {"kind", "version"}))
-                for v in obj["configurations"]
-            ),
-            tuple(
-                EnvironmentChoice(**_fields(v, {"name", "relative_path"}))
-                for v in obj["environment"]
-            ),
-        )
-    except (TypeError, KeyError, RecursionError, UnicodeError) as exc:
-        raise EnvironmentError("Invalid portable manifest.") from exc
-
-
-def save_manifest(manifest: Manifest, path: Path) -> None:
-    obj = {
-        "schema_version": 1,
-        "name": manifest.name,
-        "description": manifest.description,
-        "packages": [
-            {
-                "id": p.package_id,
-                "version": None
-                if p.version is None
-                else {"value": p.version.value, "channel": p.version.channel},
-            }
-            for p in manifest.packages
-        ],
-        "runtimes": [
-            {"manager": r.manager, "runtime": r.runtime, "version": r.version}
-            for r in manifest.runtimes
-        ],
-        "configurations": [
-            {"kind": c.kind, "version": c.version} for c in manifest.configurations
-        ],
-        "environment": [
-            {"name": e.name, "relative_path": e.relative_path}
-            for e in manifest.environment
-        ],
-    }
-    raw = json.dumps(obj, indent=2, ensure_ascii=True) + "\n"
-    if len(raw.encode()) > LIMIT:
-        raise EnvironmentError("Manifest exceeds 256 KiB.")
-    with path.open("x", encoding="utf-8", newline="\n") as stream:
-        stream.write(raw)
 
 
 @dataclass(frozen=True)
@@ -167,16 +39,76 @@ class ManifestPreview:
         return not self.unsupported and self.reviewed.plan.ready
 
 
+@dataclass(frozen=True)
+class Resolution:
+    """One portable choice on one host. A preference is never silently replaced."""
+
+    spec: InstallSpec | None
+    reason: str = ""
+    applicable: bool = True
+
+
+def resolve_package(
+    package: ManifestPackage, catalog: CatalogService, host: Platform
+) -> Resolution:
+    if package.platforms and host.os.value not in package.platforms:
+        return Resolution(
+            None,
+            f"This profile limits the item to {', '.join(package.platforms)}.",
+            False,
+        )
+    definition = catalog.get(package.package_id)
+    if definition is None:
+        return Resolution(None, "This ID is not in the curated catalog.")
+    compatible = tuple(s for s in definition.install_specs if s.support.supports(host))
+    if not compatible:
+        return Resolution(
+            None, "No reviewed mapping exists for this system. Nothing was substituted."
+        )
+    if package.sources:
+        preferred = {(s.backend, s.source_id) for s in package.sources}
+        chosen = tuple(s for s in compatible if (s.backend, s.source.id) in preferred)
+        if not chosen:
+            return Resolution(
+                None,
+                "The preferred source is not reviewed for this system. Available here: "
+                + ", ".join(f"{s.backend}/{s.source.id}" for s in compatible)
+                + ". Nothing was substituted.",
+            )
+        compatible = chosen
+    if len(compatible) > 1:
+        return Resolution(
+            None,
+            "Several reviewed sources match. Choose one: "
+            + ", ".join(f"{s.backend}/{s.source.id}" for s in compatible)
+            + ".",
+        )
+    return Resolution(compatible[0])
+
+
 def preview_manifest(
     manifest: Manifest, planner: Planner, cancel: Event | None = None
 ) -> ManifestPreview:
-    reviewed = planner.preview(
-        tuple(
-            PackageRequest(p.package_id, version=p.version) for p in manifest.packages
-        ),
-        cancel=cancel,
-    )
-    unsupported = [issue.message for issue in reviewed.plan.issues]
+    requests = []
+    unsupported = []
+    for package in manifest.packages:
+        if not package.sources and not package.platforms:
+            requests.append(PackageRequest(package.package_id, version=package.version))
+            continue
+        resolution = resolve_package(package, planner.catalog, planner.host)
+        if resolution.spec is not None:
+            requests.append(
+                PackageRequest(
+                    package.package_id,
+                    backend=resolution.spec.backend,
+                    source_id=resolution.spec.source.id,
+                    version=package.version,
+                )
+            )
+        elif resolution.applicable:
+            unsupported.append(f"{package.package_id}: {resolution.reason}")
+    reviewed = planner.preview(tuple(requests), cancel=cancel)
+    unsupported.extend(issue.message for issue in reviewed.plan.issues)
     if manifest.runtimes:
         unsupported.append(
             "Runtime selections require separate native-manager review; package installation does not execute them."
@@ -214,7 +146,7 @@ def starter_presets() -> tuple[Manifest, ...]:
         (
             "Java/Spring Developer",
             ("git", "java", "vscode"),
-            "JDK starter subset; Maven, Gradle and Spring tooling are not yet curated.",
+            "JDK starter subset; Maven is available separately in Explore; Gradle and Spring tooling are not curated.",
         ),
         (
             "Flutter/Mobile Developer",

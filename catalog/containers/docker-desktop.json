@@ -39,7 +39,10 @@
         ]
       }
     ],
-    "detection": [{"executable": "docker", "version_args": ["--version"]}],
+    "detection": [
+      {"executable": "docker", "version_args": ["--version"], "support": {"os": "windows", "architectures": ["x86_64"]}},
+      {"executable": "docker", "version_args": ["--version"], "support": {"os": "macos", "architectures": ["arm64"]}}
+    ],
     "environment_guidance": [
       "A working Docker CLI does not prove Docker Desktop is installed or its daemon is running; native inventory and product-specific verification are required.",
       "Virtualization features, user-group changes and container-service configuration require separate review and explicit consent."

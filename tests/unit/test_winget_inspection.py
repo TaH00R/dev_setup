@@ -126,8 +126,11 @@ class WinGetInspectionTests(unittest.TestCase):
         self.assertTrue(self.services.planner.preview((request,)).plan.ready)
         self.assertTrue(all(not command.mutates for command in self.commands))
 
-    def test_each_shipped_windows_install_reaches_review_for_its_exact_native_id(self):
+    def test_each_reviewed_windows_install_reaches_review_and_later_ones_stay_gated(
+        self,
+    ):
         self.installed = []
+        ready = gated = 0
         for package in self.catalog.packages:
             for spec in package.install_specs:
                 if spec.backend != "winget" or not spec.support.supports(
@@ -137,9 +140,19 @@ class WinGetInspectionTests(unittest.TestCase):
                 with self.subTest(package=package.id):
                     self.output = SHOW.replace("[Git.Git]", f"[{spec.native_id}]")
                     plan = self.services.planner.preview((PackageRequest(package.id),))
+                    if pending_native_qualification(spec, OperationAction.INSTALL):
+                        gated += 1
+                        self.assertFalse(plan.plan.ready)
+                        self.assertFalse(plan.prepared)
+                        self.assertIn(
+                            "awaiting native qualification", plan.plan.issues[0].message
+                        )
+                        continue
+                    ready += 1
                     self.assertTrue(plan.plan.ready, plan.plan.issues)
                     self.assertIn(spec.native_id, plan.prepared[-1].command.argv)
                     self.assertTrue(plan.plan.requires_consent)
+        self.assertEqual((ready, gated), (19, 7))
         self.assertTrue(all(not c.mutates for c in self.commands))
 
     def test_no_native_offer_skips_upgrade_and_malformed_response_blocks_it(self):

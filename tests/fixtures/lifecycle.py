@@ -23,3 +23,18 @@ def active_run(fixture, store, packages=("git",)):
     ):
         run.transition(operation_id, state)
     return run, operation_id
+
+
+def restore_v4_tables(database):
+    """Rebuild the exact settings table shipped before schema 5."""
+    row = database.execute(
+        "SELECT theme, search_delay_ms, live_search FROM settings"
+    ).fetchone()
+    database.execute("DROP TABLE profiles")
+    database.execute("DROP TABLE settings")
+    database.execute("""CREATE TABLE settings (
+        singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+        theme TEXT NOT NULL CHECK(theme IN ('light','dark')),
+        search_delay_ms INTEGER NOT NULL CHECK(search_delay_ms BETWEEN 150 AND 1000),
+        live_search INTEGER NOT NULL CHECK(live_search IN (0,1)))""")
+    database.execute("INSERT INTO settings VALUES(1,?,?,?)", row)

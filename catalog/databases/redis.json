@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "redis",
+    "name": "Redis",
+    "summary": "In-memory data store server and command-line client.",
+    "category": "databases",
+    "homepage": "https://redis.io/",
+    "documentation": "https://redis.io/docs/latest/",
+    "license": "See the vendor license for the selected release",
+    "vendor": "Redis",
+    "tags": [
+      "cache",
+      "server"
+    ],
+    "install_specs": [
+      {
+        "support": {
+          "os": "macos",
+          "architectures": [
+            "arm64"
+          ]
+        },
+        "backend": "homebrew",
+        "native_id": "redis",
+        "source": {
+          "id": "homebrew-core",
+          "name": "Homebrew core",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/Homebrew/homebrew-core"
+        },
+        "privilege": "none",
+        "review": {
+          "url": "https://formulae.brew.sh/api/formula/redis.json",
+          "checked_on": "2026-12-25"
+        },
+        "notes": [
+          "Does not start a background service; Redis 8 licensing differs from earlier releases."
+        ]
+      },
+      {
+        "support": {
+          "os": "linux",
+          "architectures": [
+            "x86_64"
+          ],
+          "distributions": [
+            "ubuntu"
+          ],
+          "distribution_versions": [
+            "24.04"
+          ]
+        },
+        "backend": "apt",
+        "native_id": "redis-server",
+        "source": {
+          "id": "ubuntu-noble",
+          "name": "Ubuntu 24.04 repositories",
+          "kind": "curated",
+          "trust": "official_repository",
+          "url": "https://packages.ubuntu.com/noble/"
+        },
+        "privilege": "required",
+        "review": {
+          "url": "https://packages.ubuntu.com/noble/amd64/redis-server",
+          "checked_on": "2026-12-25"
+        },
+        "notes": [
+          "Ubuntu universe package; its version can trail the upstream release.",
+          "Package scripts enable and start a local redis-server service and create its data directory."
+        ]
+      }
+    ],
+    "detection": [
+      {
+        "executable": "redis-server",
+        "version_args": [
+          "--version"
+        ]
+      }
+    ],
+    "dependencies": [],
+    "environment_guidance": []
+  }
+}

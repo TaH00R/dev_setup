@@ -23,7 +23,7 @@ from services.lifecycle import RecoveryService
 from services.planning import Planner
 from services.records import PackageRequest, PlanConsent
 from tests.fixtures.desktop import DesktopFixture
-from tests.fixtures.lifecycle import active_run
+from tests.fixtures.lifecycle import active_run, restore_v4_tables
 
 
 class LifecycleTests(unittest.TestCase):
@@ -324,7 +324,9 @@ class LifecycleTests(unittest.TestCase):
         self.store.close()
         with closing(sqlite3.connect(self.path)) as database:
             database.execute("DROP TABLE lifecycle")
+            restore_v4_tables(database)
             database.execute("PRAGMA user_version=2")
+            database.commit()
         reopened = StateStore(self.path)
         self.addCleanup(reopened.close)
         self.assertEqual(reopened.load_lifecycle(), ())
@@ -333,7 +335,9 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(reopened.load_history(), audit)
         reopened.close()
         with closing(sqlite3.connect(self.path)) as database:
+            restore_v4_tables(database)
             database.execute("PRAGMA user_version=2")
+            database.commit()
         with self.assertRaises(StateError):
             StateStore(
                 self.path

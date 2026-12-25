@@ -4,11 +4,11 @@ from collections.abc import Callable
 from pathlib import Path
 from threading import Event
 
-from models.environment import RuntimeConsent, RuntimePlan, RuntimeResult
+from models.environment import Manifest, RuntimeConsent, RuntimePlan, RuntimeResult
 from models.lifecycle import LifecycleRecord
 from models.operations import ProgressEvent
-from package_managers.base import Availability
-from persistence.store import DesktopSettings, StateStore
+from package_managers.base import AdapterError, Availability
+from persistence.store import DesktopSettings, StateError, StateStore
 from runtimes.service import RuntimeService
 from services.desktop import DesktopServices
 from services.environments import ProjectConfigService
@@ -28,6 +28,7 @@ class Session:
         self.warning = ""
         self.history: list[AuditRecord] = []
         self.lifecycle: tuple[LifecycleRecord, ...] = ()
+        self.profiles: tuple[Manifest, ...] = ()
         self.runtimes = RuntimeService(services.host, services.operations.runner)
         self.runtime_availability: tuple[Availability, ...] = ()
         self.config = ProjectConfigService()
@@ -43,6 +44,11 @@ class Session:
                 self.settings = self.store.load_settings()
                 self.history = list(self.store.load_history())
                 self.store.interrupt_active()
+                try:
+                    self.profiles = self.store.load_profiles()
+                except StateError as error:
+                    # Damaged preferences for one feature must not disable recovery.
+                    self.warning = str(error)
             except Exception:
                 if self.store:
                     self.store.close()
@@ -133,6 +139,48 @@ class Session:
         elif self.path is not None:
             raise ValueError("Saved settings are unavailable.")
         self.settings = settings
+
+    def save_profile(self, manifest: Manifest, *, replacing: str | None = None) -> None:
+        if self.store:
+            self.store.save_profile(manifest, replacing=replacing)
+            self.profiles = self.store.load_profiles()
+            return
+        if self.path is not None:
+            raise ValueError(
+                "Saved profiles are unavailable. Export to a file instead."
+            )
+        kept = tuple(p for p in self.profiles if p.name != replacing)
+        if any(p.name.casefold() == manifest.name.casefold() for p in kept):
+            raise ValueError(
+                "A saved profile already uses that name. Choose another name."
+            )
+        self.profiles = tuple(
+            sorted((*kept, manifest), key=lambda p: p.name.casefold())
+        )
+
+    def delete_profile(self, name: str) -> None:
+        if self.store:
+            self.store.delete_profile(name)
+            self.profiles = self.store.load_profiles()
+            return
+        if self.path is not None:
+            raise ValueError("Saved profiles are unavailable.")
+        self.profiles = tuple(p for p in self.profiles if p.name != name)
+
+    def runtime_facts(
+        self, manifest: Manifest, cancel: Event
+    ) -> dict[tuple[str, str], tuple[str, ...] | str]:
+        """Read only the runtime managers a profile names; failures stay visible."""
+        facts: dict[tuple[str, str], tuple[str, ...] | str] = {}
+        for request in manifest.runtimes:
+            key = (request.manager, request.runtime)
+            if cancel.is_set() or key in facts:
+                continue
+            try:
+                facts[key] = self.runtimes.installed(*key, cancel)
+            except AdapterError as error:
+                facts[key] = error.error.message
+        return facts
 
     def clear_history(self) -> None:
         if self.store:

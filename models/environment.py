@@ -143,14 +143,41 @@ class RuntimeResult:
 
 
 @dataclass(frozen=True)
+class SourcePreference:
+    """A reviewed backend/source identity, never a URL or repository command."""
+
+    backend: str
+    source_id: str
+
+    def __post_init__(self) -> None:
+        identifier(self.backend, "preferred backend")
+        identifier(self.source_id, "preferred source")
+
+
+@dataclass(frozen=True)
 class ManifestPackage:
     package_id: str
     version: PackageVersion | None = None
+    sources: tuple[SourcePreference, ...] = ()
+    platforms: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         identifier(self.package_id, "manifest package")
         if self.version is not None and not isinstance(self.version, PackageVersion):
             raise ValueError("Manifest versions require a PackageVersion.")
+        if (
+            not isinstance(self.sources, tuple)
+            or len(self.sources) > 16
+            or any(not isinstance(s, SourcePreference) for s in self.sources)
+            or len(set(self.sources)) != len(self.sources)
+        ):
+            raise ValueError("Source preferences must be unique typed records.")
+        if (
+            not isinstance(self.platforms, tuple)
+            or any(p not in ("windows", "macos", "linux") for p in self.platforms)
+            or len(set(self.platforms)) != len(self.platforms)
+        ):
+            raise ValueError("Platform limits must be windows, macos or linux.")
 
 
 @dataclass(frozen=True)

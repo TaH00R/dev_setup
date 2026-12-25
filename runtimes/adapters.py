@@ -103,6 +103,19 @@ class RuntimeManager(ABC):
     def parse_inventory(self, output: str) -> tuple[str, ...]:
         """Return exact installed versions or fail closed."""
 
+    def available(self, runtime: str) -> Command:
+        """Construct an offline provider listing, only where one is reliable."""
+        raise AdapterError(
+            ErrorCode.UNSUPPORTED_OPERATION,
+            f"{self.id} has no reviewed offline version listing. Enter an exact version.",
+        )
+
+    def parse_available(self, output: str) -> tuple[str, ...]:
+        raise AdapterError(
+            ErrorCode.UNSUPPORTED_OPERATION,
+            f"{self.id} has no reviewed offline version listing.",
+        )
+
     @staticmethod
     def _rows(output: str) -> list[dict[str, Any]]:
         try:
@@ -207,6 +220,42 @@ class Uv(RuntimeManager):
                 "--output-format",
                 "json",
             )
+        )
+
+    def available(self, runtime: str) -> Command:
+        self.validate(RuntimeRequest(self.id, runtime, "0.0.0"))
+        return self._command(
+            (
+                "--no-config",
+                "--no-progress",
+                "--offline",
+                "python",
+                "list",
+                "--only-downloads",
+                "--managed-python",
+                "--output-format",
+                "json",
+            )
+        )
+
+    def parse_available(self, output: str) -> tuple[str, ...]:
+        """Latest stable CPython patch per minor release for this host, newest first."""
+        arch = "aarch64" if self.host.architecture == Architecture.ARM64 else "x86_64"
+        versions = set()
+        for row in self._rows(output):
+            key, version = row.get("key"), row.get("version")
+            if not isinstance(key, str) or not isinstance(version, str):
+                raise AdapterError(
+                    ErrorCode.VERIFICATION_FAILED,
+                    "uv did not return a supported version listing.",
+                )
+            if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) and re.fullmatch(
+                f"cpython-{re.escape(version)}-{self.host.os.value}-{arch}-[A-Za-z0-9_]+",
+                key,
+            ):
+                versions.add(version)
+        return tuple(
+            sorted(versions, key=lambda v: tuple(map(int, v.split("."))), reverse=True)
         )
 
     def parse_inventory(self, output: str) -> tuple[str, ...]:

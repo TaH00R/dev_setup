@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "powershell",
+    "name": "PowerShell 7",
+    "summary": "Cross-platform shell and scripting language, separate from Windows PowerShell 5.1.",
+    "category": "utilities",
+    "homepage": "https://learn.microsoft.com/powershell/",
+    "documentation": "https://learn.microsoft.com/powershell/scripting/overview",
+    "license": "MIT",
+    "vendor": "Microsoft",
+    "tags": [
+      "shell",
+      "scripting"
+    ],
+    "install_specs": [
+      {
+        "support": {
+          "os": "windows",
+          "architectures": [
+            "x86_64"
+          ]
+        },
+        "backend": "winget",
+        "native_id": "Microsoft.PowerShell",
+        "source": {
+          "id": "winget",
+          "name": "WinGet community manifests",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/microsoft/winget-pkgs"
+        },
+        "privilege": "native_prompt",
+        "review": {
+          "url": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/m/Microsoft/PowerShell/7.7.1.0/Microsoft.PowerShell.installer.yaml",
+          "checked_on": "2026-12-25"
+        },
+        "notes": [
+          "Installed side by side with Windows PowerShell; profiles and execution policy are not changed."
+        ]
+      },
+      {
+        "support": {
+          "os": "macos",
+          "architectures": [
+            "arm64"
+          ]
+        },
+        "backend": "homebrew",
+        "native_id": "powershell",
+        "source": {
+          "id": "homebrew-core",
+          "name": "Homebrew core",
+          "kind": "curated",
+          "trust": "community_repository",
+          "url": "https://github.com/Homebrew/homebrew-core"
+        },
+        "privilege": "none",
+        "review": {
+          "url": "https://formulae.brew.sh/api/formula/powershell.json",
+          "checked_on": "2026-12-25"
+        },
+        "notes": [
+          "Community-built Homebrew formula; profiles are not changed."
+        ]
+      }
+    ],
+    "detection": [
+      {
+        "executable": "pwsh",
+        "version_args": [
+          "--version"
+        ]
+      }
+    ],
+    "dependencies": [],
+    "environment_guidance": []
+  }
+}

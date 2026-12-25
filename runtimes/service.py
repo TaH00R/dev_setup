@@ -77,6 +77,29 @@ class RuntimeService:
             )
         return adapter.parse_inventory(result.stdout)
 
+    def installed(
+        self, manager: str, runtime: str, cancel: Event | None = None
+    ) -> tuple[str, ...]:
+        """Read exact versions already owned by one existing runtime manager."""
+        # The version is not used by inventory commands; it satisfies the exact schema.
+        request = RuntimeRequest(manager, runtime, "0.0.0")
+        with access(self.coordinator, cancel):
+            return self._installed(self._adapter(request), request, cancel)
+
+    def available(
+        self, manager: str, runtime: str, cancel: Event | None = None
+    ) -> tuple[str, ...]:
+        """List provider versions without network access, or refuse with a reason."""
+        adapter = self._adapter(RuntimeRequest(manager, runtime, "0.0.0"))
+        with access(self.coordinator, cancel):
+            result = self.runner.run(adapter.available(runtime), cancel=cancel)
+        if not result.succeeded or result.output_truncated:
+            raise AdapterError(
+                result.error.code if result.error else ErrorCode.VERIFICATION_FAILED,
+                "The provider version listing was unavailable or incomplete. Enter an exact version.",
+            )
+        return adapter.parse_available(result.stdout)
+
     def preview(
         self, request: RuntimeRequest, cancel: Event | None = None
     ) -> RuntimePlan:

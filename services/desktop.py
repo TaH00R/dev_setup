@@ -1,12 +1,14 @@
-"""Desktop-facing application services. This module does not import Qt."""
+"""Terminal and command-line application services; no interface imports."""
 
-from dataclasses import dataclass, replace
+import re
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from threading import Event
 
 from models.errors import ErrorCode
 from models.inventory import InstalledPackage, InventoryReport
 from models.package import PackageVersion
-from models.planning import OperationAction
+from models.planning import OperationAction, utc_now
 from models.platform import Platform
 from models.specs import InstallSpec
 from package_managers.base import (
@@ -43,6 +45,8 @@ class DesktopSnapshot:
     backends: tuple[Availability, ...]
     inventory: InventoryReport
     installed: tuple[InstalledRow, ...]
+    versions: tuple[tuple[str, str], ...] = ()
+    collected_at: datetime = field(default_factory=utc_now)
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,14 @@ class UpdateReport:
     candidates: tuple[UpdateCandidate, ...]
     errors: tuple[str, ...]
     cancelled: bool = False
+
+
+def observed_version(output: str) -> tuple[str, ...]:
+    """Extract only a version token; raw output can include local paths."""
+    match = re.search(
+        r"(?<![0-9.])[0-9]+(?:\.[0-9]+)+(?:[A-Za-z0-9._+-]*[A-Za-z0-9])?", output[:2000]
+    )
+    return (match[0][:64],) if match else ()
 
 
 class DesktopServices:
@@ -298,13 +310,7 @@ class DesktopServices:
                 rows.append(
                     InstalledRow(
                         detection.package_id,
-                        (
-                            detection.output.strip()
-                            .replace("\n", " ")
-                            .replace("\r", " ")[:256],
-                        )
-                        if detection.output.strip()
-                        else (),
+                        observed_version(detection.output),
                         "executable",
                         None,
                         detection.package_id,
@@ -312,7 +318,27 @@ class DesktopServices:
                     )
                 )
                 mapped.add(detection.package_id)
-        return DesktopSnapshot(backends, report, tuple(rows))
+        return DesktopSnapshot(
+            backends, report, tuple(rows), self._manager_versions(backends, cancel)
+        )
+
+    def _manager_versions(
+        self, backends: tuple[Availability, ...], cancel: Event
+    ) -> tuple[tuple[str, str], ...]:
+        """Optional facts from each manager's read-only version command."""
+        available = {item.backend for item in backends if item.available}
+        versions = []
+        for adapter in self.adapters:
+            if cancel.is_set() or adapter.id not in available:
+                continue
+            try:
+                result = self.operations.runner.run(adapter.version(), cancel=cancel)
+            except AdapterError:
+                continue
+            match = re.search(r"[0-9]+(?:\.[0-9]+)+", result.stdout[:2000])
+            if result.succeeded and match:
+                versions.append((adapter.id, match[0]))
+        return tuple(versions)
 
     def updates(self, snapshot: DesktopSnapshot, cancel: Event) -> UpdateReport:
         candidates: list[UpdateCandidate] = []

@@ -40,6 +40,17 @@ class ShippedCatalogTests(unittest.TestCase):
                 "neovim",
                 "ripgrep",
                 "android-platform-tools",
+                "rustup",
+                "llvm",
+                "make",
+                "git-lfs",
+                "jq",
+                "fzf",
+                "tmux",
+                "sqlite",
+                "redis",
+                "maven",
+                "powershell",
             },
         )
         service = CatalogService(packages)
@@ -53,6 +64,29 @@ class ShippedCatalogTests(unittest.TestCase):
                 self.assertFalse(service.browse(target=host, mapped_only=True))
         intel_mac = Platform(OperatingSystem.MACOS, Architecture.X86_64)
         self.assertFalse(service.browse(target=intel_mac, mapped_only=True))
+
+    def test_later_windows_mappings_stay_gated_until_qualified(self):
+        """Adding catalog metadata must never widen the reviewed mutation list."""
+        from models.planning import OperationAction
+        from services.support import pending_native_qualification
+
+        reviewed = {
+            spec.native_id
+            for package in load_catalog()
+            for spec in package.install_specs
+            if spec.backend == "winget"
+            and pending_native_qualification(spec, OperationAction.INSTALL) is None
+        }
+        self.assertEqual(len(reviewed), 19)
+        self.assertNotIn("Rustlang.Rustup", reviewed)
+        self.assertNotIn("Microsoft.PowerShell", reviewed)
+
+    def test_docker_command_on_linux_is_not_reported_as_docker_desktop(self):
+        desktop = CatalogService(load_catalog()).get("docker-desktop")
+        self.assertEqual(
+            {rule.support.os for rule in desktop.detection},
+            {OperatingSystem.WINDOWS, OperatingSystem.MACOS},
+        )
 
     def test_docker_products_and_database_side_effects_are_explicit(self):
         service = CatalogService(load_catalog())

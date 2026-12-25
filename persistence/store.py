@@ -16,14 +16,19 @@ from threading import RLock
 
 from models._validation import identifier, text
 from models.diagnostics import DiagnosticCode, DiagnosticComponent
+from models.environment import Manifest
 from models.lifecycle import LifecycleRecord, LifecycleState
 from models.planning import aware_timestamp
+from services.manifests import manifest_json, parse_manifest
 from services.records import AuditRecord
 from system.commands import Redactor
 from system.coordination import CoordinationError, NativeCoordinator
 from system.diagnostics import record_diagnostic
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
+MAX_PROFILES = 100
+_SETTINGS_V2 = ("singleton", "theme", "search_delay_ms", "live_search")
+_SETTINGS_COLUMNS = (*_SETTINGS_V2, "symbols")
 _AUDIT_COLUMNS = (
     "operation_id",
     "package_id",
@@ -47,10 +52,13 @@ class DesktopSettings:
     theme: str = "dark"
     search_delay_ms: int = 250
     live_search: bool = True
+    symbols: str = "auto"
 
     def __post_init__(self) -> None:
-        if self.theme not in {"light", "dark"}:
-            raise ValueError("theme must be light or dark")
+        if self.theme not in {"light", "dark", "contrast"}:
+            raise ValueError("theme must be light, dark or contrast")
+        if self.symbols not in {"auto", "unicode", "ascii"}:
+            raise ValueError("symbols must be auto, unicode or ascii")
         if (
             type(self.search_delay_ms) is not int
             or not 150 <= self.search_delay_ms <= 1000
@@ -164,9 +172,11 @@ class StateStore:
     def _create_settings(database: sqlite3.Connection) -> None:
         database.execute("""CREATE TABLE settings (
             singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
-            theme TEXT NOT NULL CHECK(theme IN ('light','dark')),
+            theme TEXT NOT NULL CHECK(theme IN ('light','dark','contrast')),
             search_delay_ms INTEGER NOT NULL CHECK(search_delay_ms BETWEEN 150 AND 1000),
-            live_search INTEGER NOT NULL CHECK(live_search IN (0,1)))""")
+            live_search INTEGER NOT NULL CHECK(live_search IN (0,1)),
+            symbols TEXT NOT NULL DEFAULT 'auto'
+                CHECK(symbols IN ('auto','unicode','ascii')))""")
 
     @classmethod
     def _migrate(cls, database: sqlite3.Connection) -> None:
@@ -213,8 +223,17 @@ class StateStore:
             columns = tuple(
                 row[1] for row in database.execute("PRAGMA table_info(settings)")
             )
-            if columns != ("singleton", "theme", "search_delay_ms", "live_search"):
+            if columns != (_SETTINGS_V2 if version < 5 else _SETTINGS_COLUMNS):
                 raise StateError("The existing settings schema is unsupported.")
+            if version < 5:
+                # SQLite cannot alter a CHECK constraint; rebuild inside this transaction.
+                database.execute("ALTER TABLE settings RENAME TO settings_previous")
+                cls._create_settings(database)
+                database.execute(
+                    "INSERT INTO settings(singleton, theme, search_delay_ms, live_search) "
+                    "SELECT singleton, theme, search_delay_ms, live_search FROM settings_previous"
+                )
+                database.execute("DROP TABLE settings_previous")
         if version < 3:
             database.execute(
                 "CREATE TABLE lifecycle (operation_id TEXT PRIMARY KEY, record TEXT NOT NULL)"
@@ -232,19 +251,27 @@ class StateStore:
                     "UPDATE lifecycle SET record=? WHERE operation_id=?",
                     (record.to_json(), operation_id),
                 )
+        if version < 5:
+            database.execute(
+                "CREATE TABLE profiles (name TEXT PRIMARY KEY COLLATE NOCASE, document TEXT NOT NULL)"
+            )
+        elif tuple(
+            row[1] for row in database.execute("PRAGMA table_info(profiles)")
+        ) != ("name", "document"):
+            raise StateError("The existing profile schema is unsupported.")
         database.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
     def load_settings(self) -> DesktopSettings:
         with self._connection() as database:
             row = database.execute(
-                "SELECT theme, search_delay_ms, live_search FROM settings WHERE singleton=1"
+                "SELECT theme, search_delay_ms, live_search, symbols FROM settings WHERE singleton=1"
             ).fetchone()
         if row is None:
             return DesktopSettings()
         try:
             if row[2] not in (0, 1):
                 raise ValueError("invalid flag")
-            return DesktopSettings(row[0], row[1], bool(row[2]))
+            return DesktopSettings(row[0], row[1], bool(row[2]), row[3])
         except ValueError:
             raise StateError(
                 "Saved preferences failed validation; defaults may be used without overwriting them."
@@ -255,11 +282,71 @@ class StateStore:
             raise ValueError("settings must be a validated DesktopSettings record")
         with self._connection(write=True) as database:
             database.execute(
-                """INSERT INTO settings VALUES(1, ?, ?, ?)
+                """INSERT INTO settings VALUES(1, ?, ?, ?, ?)
                 ON CONFLICT(singleton) DO UPDATE SET theme=excluded.theme,
-                search_delay_ms=excluded.search_delay_ms, live_search=excluded.live_search""",
-                (settings.theme, settings.search_delay_ms, int(settings.live_search)),
+                search_delay_ms=excluded.search_delay_ms, live_search=excluded.live_search,
+                symbols=excluded.symbols""",
+                (
+                    settings.theme,
+                    settings.search_delay_ms,
+                    int(settings.live_search),
+                    settings.symbols,
+                ),
             )
+
+    def load_profiles(self) -> tuple[Manifest, ...]:
+        with self._connection() as database:
+            rows = database.execute(
+                "SELECT name, document FROM profiles ORDER BY name COLLATE NOCASE"
+            ).fetchall()
+        try:
+            profiles = tuple(parse_manifest(row[1]) for row in rows)
+            if any(p.name != row[0] for p, row in zip(profiles, rows)):
+                raise ValueError("Mismatched profile key")
+            return profiles
+        except (ValueError, TypeError):
+            raise StateError(
+                "A saved profile failed validation; stored data was retained unchanged."
+            ) from None
+
+    def save_profile(self, manifest: Manifest, *, replacing: str | None = None) -> None:
+        """Create a profile, or atomically replace/rename the one named explicitly."""
+        if not isinstance(manifest, Manifest):
+            raise ValueError("Saved profiles require a validated manifest.")
+        document = manifest_json(manifest)
+        with self._connection(write=True) as database:
+            if replacing is not None:
+                if (
+                    database.execute(
+                        "DELETE FROM profiles WHERE name=?", (replacing,)
+                    ).rowcount
+                    != 1
+                ):
+                    raise StateError("That saved profile no longer exists.")
+            if database.execute(
+                "SELECT 1 FROM profiles WHERE name=?", (manifest.name,)
+            ).fetchone():
+                raise StateError(
+                    "A saved profile already uses that name. Choose another name."
+                )
+            if (
+                database.execute("SELECT count(*) FROM profiles").fetchone()[0]
+                >= MAX_PROFILES
+            ):
+                raise StateError(
+                    f"At most {MAX_PROFILES} profiles can be saved. Delete one first."
+                )
+            database.execute(
+                "INSERT INTO profiles VALUES(?,?)", (manifest.name, document)
+            )
+
+    def delete_profile(self, name: str) -> None:
+        with self._connection(write=True) as database:
+            if (
+                database.execute("DELETE FROM profiles WHERE name=?", (name,)).rowcount
+                != 1
+            ):
+                raise StateError("That saved profile no longer exists.")
 
     @staticmethod
     def _validated(record: AuditRecord) -> AuditRecord:

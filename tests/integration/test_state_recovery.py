@@ -19,7 +19,7 @@ from models.planning import utc_now
 from persistence.store import DesktopSettings, StateError, StateStore
 from services.records import AuditRecord
 from tests.fixtures.desktop import DesktopFixture
-from tests.fixtures.lifecycle import active_run
+from tests.fixtures.lifecycle import active_run, restore_v4_tables
 from tests.paths import PROJECT_ROOT
 
 
@@ -60,6 +60,7 @@ class StateRecoveryTests(unittest.TestCase):
                     "UPDATE lifecycle SET record=? WHERE operation_id=?",
                     (json.dumps(data), record.operation_id),
                 )
+            restore_v4_tables(database)
             database.execute("PRAGMA user_version=3")
         return run, operation_id
 
@@ -371,7 +372,7 @@ connect = sqlite3.connect
 class CrashBeforeCommit(sqlite3.Connection):
     def execute(self, sql, *args):
         cursor = super().execute(sql, *args)
-        if sql == 'PRAGMA user_version=4':
+        if sql == 'PRAGMA user_version=5':
             os._exit(31)
         return cursor
 sqlite3.connect = lambda *args, **kwargs: connect(*args, factory=CrashBeforeCommit, **kwargs)

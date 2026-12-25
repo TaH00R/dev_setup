@@ -18,7 +18,7 @@ def find_winget(name: str) -> str | None:
     """Resolve App Installer's registered binary so review can hash the executable."""
     if os.name != "nt":
         return shutil.which(name)
-    kernel = ctypes.windll.kernel32
+    kernel = getattr(ctypes, "windll").kernel32  # Absent from non-Windows stubs.
     family = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"
     count = ctypes.c_uint32()
     length = ctypes.c_uint32()

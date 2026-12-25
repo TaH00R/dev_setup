@@ -151,6 +151,9 @@ class CommandRunner:
             process = subprocess.Popen(
                 list(command.argv),
                 shell=False,
+                # Project files in the launch folder must not steer native tools
+                # (version shims, toolchain overrides or relative configuration).
+                cwd=Path(command.argv[0]).anchor or None,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

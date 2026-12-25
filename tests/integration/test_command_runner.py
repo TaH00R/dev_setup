@@ -7,6 +7,7 @@ import sys
 import threading
 import unittest
 from dataclasses import replace
+from pathlib import Path
 from unittest import mock
 
 from models.errors import ErrorCode
@@ -30,6 +31,11 @@ def fixture_command(code="print('ok')", **kwargs):
 
 
 class CommandRunnerTests(unittest.TestCase):
+    def test_native_tools_never_start_in_the_folder_the_app_was_launched_from(self):
+        result = CommandRunner().run(fixture_command("import os;print(os.getcwd())"))
+        self.assertTrue(result.succeeded)
+        self.assertEqual(result.stdout.strip(), Path(sys.executable).anchor)
+
     def test_stream_hashes_binary_output_without_capture_or_observer_disclosure(self):
         data = bytes(range(256)) * 2048
         events = []
