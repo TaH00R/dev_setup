@@ -22,7 +22,8 @@ These files are not encrypted; their schema deliberately excludes secrets.
 
 | Field | Default | Accepted values |
 | --- | --- | --- |
-| `theme` | `dark` | `light`, `dark` |
+| `theme` | `dark` | `light`, `dark`, `contrast` |
+| `symbols` | `auto` | `auto`, `unicode`, `ascii` |
 | `search_delay_ms` | `250` | integer from 150 through 1000 |
 | `live_search` | `True` | an actual boolean |
 
@@ -64,16 +65,18 @@ transaction. Busy startup fails safely without changing those records.
 
 ## Schema upgrades and recovery
 
-The SQLite `user_version` is currently 4. Version 1 contains audit history; version
+The SQLite `user_version` is currently 5. Version 1 contains audit history; version
 2 adds the singleton settings table; version 3 adds validated lifecycle metadata.
 Version 4 adds a catalog revision reference to each lifecycle payload. Package
 plans carry a SHA-256 digest of the normalized reviewed catalog; older records
 and runtime records retain an explicit unknown (`null`) reference. Migration
-never assigns today's catalog to historical operations. It validates every old
+never assigns today's catalog to historical operations. Version 5 adds saved
+profiles, the high-contrast theme and the symbols setting; existing settings are
+kept. It validates every old
 payload and its database key before retaining it in the new format. The digest
 is a content reference, not a signature, archived catalog or trust upgrade.
 
-A new database creates all three tables. Migrations acquire `BEGIN IMMEDIATE`
+A new database creates all four tables. Migrations acquire `BEGIN IMMEDIATE`
 **before** reading the schema version, so simultaneous openers cannot migrate
 using a stale version. The format conversion and version bump commit in the same
 transaction. A failed migration rolls back both

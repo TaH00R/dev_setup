@@ -21,11 +21,30 @@ the original guarded output paths, atomic archive replacement and SHA-256 sideca
 Qt and source-only legacy installers are excluded. No GUI system libraries are
 required in the build workflow.
 
-Windows local preview validation is recorded in
-[terminal qualification](tui-qualification.md). Native Linux/macOS builds,
+Local Windows and Linux preview validation is recorded in
+[terminal qualification](tui-qualification.md). macOS builds,
 clean-machine qualification and signing/notarization still require their own runs.
-Unsigned previews are not production releases; automatic publication remains
-deferred. The existing manual signing/release pipeline remains protected.
+Automatic publication remains deferred. The existing manual signing/release pipeline remains protected.
+
+A Linux build needs at least the glibc version of the machine that built it. Build
+release archives on the oldest supported distribution.
+
+## Release checklist
+
+Version 1.0.0 is published on GitHub as an unsigned release, built by the native
+CI jobs. The open items are known gaps in that release. Each needs the named host,
+account or decision.
+
+- [x] Full test suite and static checks on Linux
+- [x] Linux x86_64 preview built, extracted and checked with an empty PATH
+- [x] Linux archive built on Ubuntu 22.04
+- [x] Windows x86_64 and macOS ARM64 archives built and extracted on native CI hosts
+- [ ] Interactive checks on clean Windows, Linux and macOS machines
+- [ ] WinGet install, upgrade, removal, elevation and cancellation on a disposable Windows host
+- [ ] APT native elevation and interruption qualification
+- [ ] Homebrew qualification on a disposable ARM64 Mac
+- [ ] Signing and notarization identities, and a pinned release key
+- [ ] Approved update origin for in-app update checks
 
 ## Historical distribution notes
 
@@ -35,7 +54,7 @@ Current build entry names have been migrated as described above.
 
 # Desktop builds and release preparation
 
-The source version is currently `0.1.0.dev0`, an unsigned preview. The repository
+At the time of these notes the source version was `0.1.0.dev0`, an unsigned preview. The repository
 can build native desktop bundles; it does not yet have an approved production
 update origin, pinned signing key or published stable release. macOS/Linux native
 execution, production signing/notarization and clean-machine installation/upgrade

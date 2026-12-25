@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-12-25",
+  "status": "workbench_interface_linux_preview",
+  "tests": {
+    "python_3.14.10": {
+      "ran": 649,
+      "skipped": 12,
+      "failed": 0
+    },
+    "python_3.12.16": {
+      "ran": 649,
+      "skipped": 12,
+      "failed": 0
+    },
+    "execution": "11 parallel unittest processes with fake backends"
+  },
+  "benchmark": {
+    "machine": "Intel Core i5-13420H, 15 GiB RAM, Linux, Python 3.14.10; other desktop applications running",
+    "data": "fixture",
+    "limits": {
+      "startup_s": 2.0,
+      "page_ms_p95": 100,
+      "search_ms_p95": 100
+    },
+    "isolated_runs": [
+      {
+        "startup_s": 1.043,
+        "page_ms_p95": 118.642,
+        "search_ms_p95": 104.322,
+        "passed": false
+      },
+      {
+        "startup_s": 1.054,
+        "page_ms_p95": 87.191,
+        "search_ms_p95": 76.662,
+        "passed": true
+      },
+      {
+        "startup_s": 1.035,
+        "page_ms_p95": 90.675,
+        "search_ms_p95": 93.899,
+        "passed": true
+      }
+    ],
+    "bundled_first_render_s": 1.11
+  },
+  "artifact": {
+    "version": "0.1.0.dev0",
+    "os": "linux",
+    "architecture": "x86_64",
+    "filename": "DevSetup-0.1.0.dev0-linux-x86_64.tar.gz",
+    "size": 32124763,
+    "sha256": "3cdf6c5e7d9e1162a0886138bac74bfb9018ba5d4c60c94918e78bd76e159ebb",
+    "signed": false,
+    "qualification": "extracted-bundle-no-python-on-path",
+    "passed": true,
+    "clean_machine": false,
+    "highest_glibc_symbol": "2.44",
+    "checks": [
+      "version",
+      "catalog",
+      "self-check",
+      "terminal-smoke",
+      "read-only commands",
+      "pseudo-terminal launch and Ctrl+Q"
+    ]
+  },
+  "native_package_mutations_qualified": false,
+  "package_installations_during_checks": false,
+  "limitations": [
+    "Built on a rolling distribution; needs glibc 2.44 or newer",
+    "Developer machine, not a clean machine",
+    "No Windows or macOS build in this run",
+    "Unsigned and unpublished",
+    "Benchmark limits are met only narrowly and one of three isolated runs missed them"
+  ]
+}

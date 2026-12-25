@@ -103,16 +103,18 @@ interruption and inspection evidence from legacy per-item execution states and
 defines aggregate plan outcomes. `services/lifecycle.py` coordinates these
 checkpoints and read-only native recovery. Startup and Queue never replay a
 stored command; lifecycle rows contain no command strings or raw output.
-Schema 4 adds reviewed catalog content references. The SQLite store owns read
+Schema 4 adds reviewed catalog content references; schema 5 adds saved profiles. The SQLite store owns read
 snapshots, immediate write transactions, version/integrity checks and safe
 rollback/cleanup. GUI state saves and lifecycle workers share that store without
 sharing connections; see [database recovery](database-recovery.md).
 Release verification never executes a downloaded artifact; a build without a
 pinned release channel makes no update request.
 
-`app/main.py` exposes read-only catalog commands through `python -m app` and
-the small root `main.py` launcher. `python -m app gui` lazily imports the PySide6
-bootstrap, with screens, review and workers under `app/ui/`. The old menu,
+`app/main.py` exposes read-only commands through `python -m app` and the small
+root `main.py` launcher; `app/cli.py` holds the [local inspection commands](cli.md).
+`python -m app tui` lazily imports the Textual interface under `app/tui/`: one
+module per page in `pages/`, shared controls in `widgets.py`, colors and symbols in
+`theme.py`, and reviews in `review.py` and `presentation.py`. The old menu,
 system information helper and installers live together under `app/legacy/`.
 `python -m app legacy` opts into that menu with lazy imports, preserving its
 regression coverage while keeping its dependencies out of core startup.

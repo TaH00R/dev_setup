@@ -13,6 +13,7 @@ a = Analysis(
     pathex=[str(root)],
     binaries=[],
     datas=[(str(root / "catalog"), "catalog"),
+           (str(root / "LICENSE"), "."),
            (str(root / "package_managers" / "scoop_bridge.ps1"), "package_managers")] + collect_data_files("textual"),
     hiddenimports=collect_submodules("textual.widgets"),
     hookspath=[],

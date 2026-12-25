@@ -200,8 +200,16 @@ class PackagingTests(unittest.TestCase):
         )
 
     def test_preview_and_mismatched_versions_cannot_be_signed(self):
-        for value in (release_manifest.__version__, "999.0.0", "0.1.0;echo bad"):
-            with self.assertRaises(ValueError):
+        for current, value in (
+            ("0.1.0.dev0", "0.1.0.dev0"),
+            ("1.0.0", "999.0.0"),
+            ("1.0.0;echo bad", "1.0.0;echo bad"),
+        ):
+            with (
+                self.subTest(value=value),
+                mock.patch.object(release_manifest, "__version__", current),
+                self.assertRaises(ValueError),
+            ):
                 release_manifest.release_version(value)
 
     def test_missing_native_signing_configuration_fails_closed(self):

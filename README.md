@@ -8,7 +8,8 @@ interpreter, terminal interface, catalog and runtime dependencies.
 
 ## Run the standalone app
 
-Extract the archive for your OS and architecture, keep its bundled files together,
+Download the archive for your system from the
+[releases page](https://github.com/TaH00R/dev_setup/releases/latest). Extract the archive for your OS and architecture, keep its bundled files together,
 and open a terminal in the extracted directory:
 
 | Platform | Launch |
@@ -17,49 +18,71 @@ and open a terminal in the extracted directory:
 | Linux | `./DevSetup/DevSetup` |
 | macOS | `./DevSetup.app/Contents/MacOS/DevSetup` |
 
-The local Windows preview is built at `dist/DevSetup/DevSetup.exe`; distributable
-archives and SHA-256 metadata are written to `dist/`. Preview builds are unsigned,
-and production releases have not been published. Native builds and clean-machine
-qualification are required for each platform.
+Local builds are written to `dist/`, with distributable archives and SHA-256
+metadata beside them. Release archives are **unsigned**, so Windows SmartScreen or
+macOS Gatekeeper can warn before the first launch. Compare the SHA-256 with the
+release page before you run one. They have not been tested on clean machines.
 
-Run the same executable with `--help`, `--version`, `catalog validate` or
-`catalog search git` for noninteractive use. These catalog commands read local
-metadata and do not install tools. The application can manage a Python toolchain
+The application can manage a Python toolchain
 without depending on a separately installed Python runtime for its own startup.
 
 ## Terminal workflows
 
-- Dashboard: platform, architecture, manager availability and inventory errors.
-- Explore: category filters, curated/live search provenance, platform/source
-  selection, package details and requests for one combined reviewed plan.
-- Installed and Updates: native versions/sources and reviewed management actions.
-- Queue: exact command review, separate elevation consent, background operations,
-  bounded streamed output, cancellation and durable interrupted-work inspection.
-- Developer profiles: starter bundles, editable collections and portable manifest import/export.
-- Runtimes: exact versions through existing mise, uv and rustup; separately
-  reviewed project version files and project-local environment guidance.
-- History and Settings: persistent audit/preferences, dark default, guarded history
-  clearing, diagnostics preview/export and manual signed-channel update checks.
+![Explore page with the tool list and details](docs/screenshots/explore-wide.png)
 
-Use Tab/Shift+Tab to move focus, arrows and Enter for navigation, Ctrl+F to search,
-F5 to refresh, Ctrl+C to request cancellation and Ctrl+Q to quit. Shutdown waits
-for owned work to finish or stop. Terminal metadata is rendered as plain text.
+| | |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard-wide.png) | ![Profiles](docs/screenshots/profiles-wide.png) |
+| ![Install review with Cancel focused](docs/screenshots/review-install-wide.png) | ![Queue after a failed operation](docs/screenshots/queue-failure-wide.png) |
 
-On Windows x64 with WinGet, Explore supports installation for all 19 curated
-Windows mappings. These include Python, Node.js LTS, OpenJDK, .NET, Git, CMake,
-GCC, VS Code, PostgreSQL, Docker Desktop, GitHub CLI, uv, ripgrep, Android
-Platform Tools, Go, Deno, Bun, Ninja and Neovim. Each install requires a successful native review.
-The Dashboard lists detected development tools and recommends missing starter tools. Choose a recommendation, review the version and source, allow the
-administrator prompt if needed, and select **Install**. **Browse all tools**
-opens search. Expand **Source, version and other actions** in Explore for
-version selection or a multi-tool queue. Installed shows catalog tools matched by native identity or observed
-through a successful PATH version check. Windows upgrades use offers from WinGet. Removing a tool requires a fresh review of its registered uninstaller. The WinGet inspector currently reads English metadata.
-See the [support matrix](docs/support-matrix.md), [terminal guide](docs/tui.md) and
-[roadmap](steps.md) for implemented workflows and remaining work.
+These are real renders of the interface with **fixture data**: a simulated macOS
+host with fake package managers. They do not show qualified native support. The
+[terminal guide](docs/tui.md#screenshots) has the rest.
+
+- Dashboard: manager status, starter tools and the profiles closest to ready.
+- Explore: search, category/source/status filters, sorting and package details.
+- Installed and Updates: recognized tools, native versions and offered upgrades.
+- Queue: one reviewed plan for several tools, live output, cancellation and
+  inspection of interrupted work.
+- Profiles: starter and saved profiles, comparison with this machine, and portable
+  JSON import/export.
+- Runtimes: exact versions through existing mise, uv and rustup, and reviewed
+  project files.
+- History and Settings: output-free audit history, dark, light and high-contrast
+  themes, Unicode or ASCII symbols, and diagnostics preview/export.
+
+Press `?` for all keys, `1` to `9` for pages, Ctrl+F to search, Ctrl+P for
+commands, F5 to refresh, Ctrl+C to request cancellation and Ctrl+Q to quit.
+Quitting waits for owned work to finish or stop.
+
+### What can change your system
+
+Every change opens a review with the exact commands. Cancel has focus, and
+administrator access needs its own checkbox. Reviewed installs, upgrades and
+removals are enabled only for **19 curated WinGet mappings on Windows x64**. On
+Linux and macOS, package changes stay blocked until native qualification is
+complete; browsing, inventory, verification and profiles work. The application
+shows the reason for each blocked action. See the
+[support matrix](docs/support-matrix.md) and [roadmap](steps.md).
+
+## Read-only command line
+
+The same executable has commands for scripts. None of them can install, upgrade,
+remove or write a file. Add `--json` for stable output.
+
+```sh
+DevSetup inventory --json
+DevSetup inspect git
+DevSetup updates
+DevSetup capabilities
+DevSetup profile compare "Python Developer"
+```
+
+See the [command reference](docs/cli.md) for output and exit codes.
 
 ## Develop from source
 
-Python 3.10?3.14 is a **development requirement**, not an end-user prerequisite.
+Python 3.10 to 3.14 is a **development requirement**, not an end-user prerequisite.
 
 ```sh
 python -m venv .venv
@@ -121,3 +144,7 @@ tests never install developer tools. Real native qualification runs only in
 explicitly approved disposable environments. The original installer menu remains
 source-only via `python -m app legacy` with `requirements.txt`; it does not use the
 new planning/consent services and is excluded from standalone distributions.
+
+## License
+
+[MIT](LICENSE)

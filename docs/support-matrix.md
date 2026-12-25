@@ -29,8 +29,10 @@ grant installation-planning or mutation support.
 
 ## Application workflow support (milestone 16, in progress)
 
-Windows x64 installs, offered upgrades and removals are enabled for the nineteen curated WinGet mappings
-listed in the README. Other package mutations remain gated in planning and
+Windows x64 installs, offered upgrades and removals are enabled for nineteen curated WinGet mappings:
+Python, Node.js LTS, OpenJDK, .NET, Git, CMake, GCC, VS Code, PostgreSQL, Docker
+Desktop, GitHub CLI, uv, ripgrep, Android Platform Tools, Go, Deno, Bun, Ninja and
+Neovim. `DevSetup capabilities` shows the policy for the current system. Other package mutations remain gated in planning and
 execution. Clean-machine installation qualification remains pending.
 
 | Scope | Command construction | Discovery / inventory readers | Verified operation service | Production mutations |
@@ -152,7 +154,11 @@ runner directly. Process cancellation remains best effort as documented in
 
 ## Catalog coverage
 
-The catalog now contains **20 packages and 45 reviewed mappings**. Existing
+The catalog now contains **31 packages and 79 reviewed mappings**. The eleven
+additions from December 2026 are LLVM, Make, Maven, Redis, SQLite, rustup, Git
+LFS, fzf, jq, PowerShell and tmux. Their mappings, including the new WinGet ones,
+are **not enabled for changes**: only the nineteen WinGet mappings reviewed
+earlier are. Existing
 Windows x86_64 and macOS ARM64 scopes remain deliberately narrow. Git gains
 Arch Extra, Fedora 43, openSUSE Tumbleweed git-core, and Alpine 3.22 mappings;
 rolling Arch/Tumbleweed mappings use exact distro IDs without invented release
@@ -164,16 +170,16 @@ All ten roadmap groups now have starter coverage:
 
 | Group | Reviewed examples |
 | --- | --- |
-| Languages/runtimes | Python, Node.js, OpenJDK 21, .NET SDK, Go, Deno, Bun |
-| Compilers/build/debugging | GCC C/C++, CMake, Ninja |
+| Languages/runtimes | Python, Node.js, OpenJDK 21, .NET SDK, Go, Deno, Bun, rustup |
+| Compilers/build/debugging | GCC C/C++, LLVM, CMake, Ninja, Make, Maven |
 | Editors | Visual Studio Code, Neovim |
-| Databases | PostgreSQL |
+| Databases | PostgreSQL, Redis, SQLite |
 | Containers | Docker Desktop and Docker Engine as separate packages |
 | Cloud/DevOps | GitHub CLI |
-| Git/API/networking | Git |
+| Git/API/networking | Git, Git LFS |
 | Python/JavaScript/data tooling | uv |
 | Mobile | Android SDK Platform-Tools (ADB/Fastboot) |
-| Terminal/productivity | ripgrep |
+| Terminal/productivity | ripgrep, fzf, jq, tmux, PowerShell |
 
 These are reviewed representatives rather than the entire aspirational package
 list. uv tooling is distinct from Python runtime provisioning. Android platform

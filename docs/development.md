@@ -27,16 +27,13 @@ code is excluded from strict typing during migration. Both checkers are
 development-only dependencies. Their version ranges bound major changes;
 this baseline does not provide a dependency lock.
 
-The optional desktop uses `requirements-tui.txt` (PySide6-Essentials, including
-Qt Widgets and QtTest). Development requirements include it for strict GUI
-typing and acceptance tests. Start the desktop with `python -m app gui`.
-GUI tests run offscreen and mock native operations; CI sets `QT_QPA_PLATFORM=offscreen`.
-The suite explicitly skips GUI checks when Qt is absent. See the
-[desktop guide](tui.md) for workflow, worker lifecycle, and platform limits.
+The terminal interface uses `requirements-tui.txt` (Textual). Start it with
+`python -m app tui`. Interface tests run headless against fake backends and
+temporary state. See the [terminal guide](tui.md).
 
 `requirements-security.txt` adds cryptography for Ed25519 release-signature
 verification. It is included in development and frozen builds so signature tests
-and release tooling run; core imports and desktop browsing do not require it.
+and release tooling run; core imports and browsing do not require it.
 The dependency is loaded only when verifying a configured signed release.
 Builds additionally need `pyinstaller>=6.22,<7`. Use
 `python scripts/build_tui.py --smoke-test --archive` for a local preview;
@@ -48,7 +45,7 @@ Runner, adapter, Scoop bridge, inventory inspection and operation service tests
 are also in the formatting scope.
 Expand scope when migrating a legacy module; avoid a repository-wide formatting
 rewrite. All new core APIs need annotations. Keep
-domain rules outside Qt, OS branches inside adapters, and metadata declarative.
+domain rules outside Textual, OS branches inside adapters, and metadata declarative.
 
 Ordinary tests must mock package operations and network downloads. Never install
 tools or upgrade the host as part of a unit test. Integration tests belong in
@@ -57,11 +54,12 @@ interpreter without site packages, imports all modules in the root-level core
 packages, and rejects legacy/GUI imports and processes. Keep core packages in
 this repository root; do not recreate a nested `dev_setup/` directory.
 
-The import boundary also covers `application/`. Desktop pages can be exercised
-independently with `python -m unittest tests.gui.test_pages -q`; environment
+The import boundary also covers `application/`. Terminal pages can be exercised
+independently with `python -m unittest tests.tui.test_workbench -q`; environment
 workflow checks use `python -m unittest tests.unit.test_application_workflows -q`.
-Both paths mock native work or use temporary files. The page suite includes a
-fresh-process 200% scaling check; it does not require a real display server.
+Both paths mock native work or use temporary files. The page
+suite needs no real terminal. After a layout change, render it with
+`scripts/capture_tui.py`, look at the images, and run `scripts/benchmark_tui.py`.
 
 Runner tests spawn only disposable Python processes. Bridge tests run a fake
 Scoop script through native PowerShell where available and respect execution

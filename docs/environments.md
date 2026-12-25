@@ -1,16 +1,24 @@
 # Reproduce a development environment
 
-The Presets page starts with ten role-based collections. These are small sets of
-reviewed catalog tools, not promises of complete language stacks. The mobile
-collection, for example, includes Android platform tools but does not install
-Flutter, the full Android SDK or Xcode. Each collection describes its limits.
+The Profiles page starts with ten role-based starter profiles. These are small sets
+of reviewed catalog tools, not promises of complete language stacks. The mobile
+profile, for example, includes Android platform tools but does not install
+Flutter, the full Android SDK or Xcode. Each profile describes its limits.
 
-You can edit a collection and export it as JSON. The export contains stable
-catalog package IDs, optional native versions/channels, runtime manager choices
-and project configuration choices. It contains no commands, credentials or
-absolute machine paths. Export creates a new file and refuses to overwrite an
-existing one. Import accepts schema version 1 only, rejects unknown/duplicate
-fields, limits each collection to 200 entries and limits the file to 256 KiB.
+You can copy a starter, create or edit up to 100 saved profiles, or start one from
+the tools recognized on this machine. Saved profiles live in the
+[state database](persistence.md). An exported manifest contains catalog package
+IDs, optional native versions and channels, optional source preferences per
+platform, runtime choices and project configuration choices. It contains no
+commands, credentials or absolute machine paths. Export creates a new file and
+refuses to overwrite one. Import rejects unknown and duplicate fields, more than
+200 entries and files over 256 KiB, and shows the difference before it replaces a
+saved profile.
+
+Compare reports each item as installed, missing, version mismatch, unsupported or unknown,
+using native inventory. A failed inventory reader makes an item unknown, never
+missing. `DevSetup profile compare` gives the same result [on the command
+line](cli.md). Queue missing adds only package items to the queue.
 
 Importing does not install anything. Preview resolves the package IDs through
 the target platform's catalog and normal planner. Missing mappings, unavailable
@@ -90,8 +98,8 @@ not written into audit logs.
 
 ## Core API
 
-The core imports without PySide6. Run blocking preview/execution calls in a
-worker thread in a desktop client:
+The core imports without Textual. Run blocking preview/execution calls in a
+worker thread in an interface:
 
 ```python
 from pathlib import Path
@@ -144,7 +152,7 @@ displaying exception text.
 Approved runtime executions also return an output-free `RuntimeAudit` with the
 unique operation ID, reviewed plan ID, manager, runtime, exact version, terminal
 state, approval/completion timestamps and native installation exit code. The
-desktop maps this metadata into persistent history. Missing, declined or
+application maps this metadata into persistent history. Missing, declined or
 mismatched consent creates no approved-operation audit; approved skips and
 failures remain auditable. Command stdout, stderr and project file contents are
 never part of this record.

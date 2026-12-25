@@ -1,4 +1,44 @@
-# Terminal migration and standalone preview validation
+# Terminal interface qualification
+
+## Workbench interface, Linux preview (2026-12-25)
+
+The [evidence record](evidence/tui-linux-x86_64-2026-12-25.json) has the full
+numbers. This is developer-machine evidence with fake package managers. It does
+not qualify any native package change.
+
+| Check | Result |
+| --- | --- |
+| Tests, Python 3.14.10 and 3.12.16 | 649 run, 12 skipped, no failures on each |
+| Ruff, formatting, mypy, diff check | Passed |
+| Catalog | 31 packages, 79 mappings valid |
+| Extracted Linux x86_64 archive, empty PATH, temporary home | Passed |
+| Bundled first render in a pseudo-terminal | 1.11 s (limit 4 s), Ctrl+Q exits 0 |
+| Source startup | 1.04 to 1.05 s (limit 2 s) |
+| Page switch, 95th percentile, three runs | 118.6, 87.2, 90.7 ms (limit 100 ms) |
+| Local search, 95th percentile, three runs | 104.3, 76.7, 93.9 ms (limit 100 ms) |
+
+Page and search times are close to the limit: one of three runs missed both while
+other applications were using the computer. Treat this target as borderline.
+
+The unsigned `DevSetup-0.1.0.dev0-linux-x86_64.tar.gz` is 32,124,763 bytes, SHA-256
+`3cdf6c5e7d9e1162a0886138bac74bfb9018ba5d4c60c94918e78bd76e159ebb`. It was built on a
+rolling distribution and **needs glibc 2.44 or newer**, so it will not start on
+most current stable distributions. Build release archives on the oldest supported
+distribution. This was the `0.1.0.dev0` build; release 1.0.0 archives come from CI,
+where Linux is built on Ubuntu 22.04.
+
+Rendered screens were inspected at 120x36, 80x24 and 60x16, in all three themes and
+with ASCII symbols. [Selected images](tui.md#screenshots) are kept in the
+repository.
+
+Still open: clean-machine checks, Windows and macOS builds of this version, and
+everything listed in the [release checklist](release.md#release-checklist).
+
+# Earlier records
+
+The records below describe earlier versions and keep their original numbers.
+
+## Terminal migration and standalone preview validation
 
 The 2026-11-18 pivot removes `app/ui/`, GUI tests and Qt requirements. The new
 Textual front end reuses the existing core, catalog, native qualification policy,

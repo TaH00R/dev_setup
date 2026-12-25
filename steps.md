@@ -1,6 +1,6 @@
 # Dev Setup — terminal application roadmap
 
-Updated 2026-11-18 following the product change from a Qt GUI to a terminal UI.
+Updated 2026-12-25 after the Workbench interface redesign.
 The existing core, catalog, adapters, persistence, recovery and native evidence
 remain the foundation. The terminal app uses these services directly.
 
@@ -11,6 +11,25 @@ for each supported OS/architecture, including its interpreter, terminal UI,
 catalog and dependencies. Python is required only to develop/build from source.
 Build on each target OS; verify extracted artifacts with Python absent from PATH.
 Do not bootstrap the application using a system Python installation.
+
+## Workbench interface and profiles (2026-12-25)
+
+- [x] Redesign all nine pages, reviews, forms and help for 120x36, 80x24 and 60x16.
+- [x] Add dark, light and high-contrast themes, ASCII symbols, a command palette and
+  number keys for pages.
+- [x] Add catalog filters and sorting, and a reason for every blocked action.
+- [x] Save, edit, copy, import, export, compare and queue profiles.
+- [x] Add [read-only commands](docs/cli.md) with JSON output and exit codes.
+- [x] Extend the catalog to 31 packages and 79 mappings. The new mappings are not
+  enabled for changes.
+- [x] Build and check an extracted Linux x86_64 preview.
+- [ ] Bring page switching and search safely under 100 ms. Two of three measured
+  runs passed.
+- [ ] Complete the external items in the [release checklist](docs/release.md#release-checklist).
+
+Inventory is read again at each start; it is not cached between sessions, so old
+data is never shown as current. Results are in the
+[qualification record](docs/tui-qualification.md).
 
 ## Current migration
 
