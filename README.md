@@ -6,6 +6,23 @@ on Windows, Linux and macOS. The Qt GUI has been replaced by a Textual TUI.
 **End users do not need Python or pip.** Native distributions bundle the
 interpreter, terminal interface, catalog and runtime dependencies.
 
+## Arch Linux and CachyOS
+
+Download the x86_64 `.pkg.tar.zst` file and `SHA256SUMS` from the
+[GitHub release](https://github.com/TaH00R/dev_setup/releases/latest).
+From the download directory, verify the package and install it with Pacman.
+
+```sh
+grep '  dev-setup-bin-1.1.0-1-x86_64.pkg.tar.zst$' SHA256SUMS | sha256sum -c - &&
+  sudo pacman -U ./dev-setup-bin-1.1.0-1-x86_64.pkg.tar.zst
+dev-setup
+```
+
+The AUR submission is pending. To upgrade a manual install, download the new
+package and repeat the verification and installation steps. The
+[AUR packaging files](packaging/aur/) also support local builds with `makepkg`.
+Installing Dev Setup through Pacman leaves the app's package permissions unchanged. See [supported actions](#what-can-change-your-system).
+
 ## Run the standalone app
 
 Download the archive for your system from the

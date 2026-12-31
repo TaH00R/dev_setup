@@ -1,0 +1,18 @@
+pkgbase = dev-setup-bin
+	pkgdesc = Keyboard-driven terminal application for discovering and managing developer tools
+	pkgver = 1.1.0
+	pkgrel = 1
+	url = https://github.com/TaH00R/dev_setup
+	arch = x86_64
+	license = MIT
+	depends = glibc
+	depends = zlib
+	optdepends = polkit: graphical authorization for supported Pacman changes
+	provides = dev-setup=1.1.0
+	conflicts = dev-setup
+	options = !strip
+	options = !debug
+	source = https://github.com/TaH00R/dev_setup/releases/download/v1.1.0/DevSetup-1.1.0-linux-x86_64.tar.gz
+	sha256sums = 914431396a4dd46abf17a97034e1b069aae03abb9e424f40a88484ce57499989
+
+pkgname = dev-setup-bin

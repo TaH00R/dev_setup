@@ -21,9 +21,10 @@ the original guarded output paths, atomic archive replacement and SHA-256 sideca
 Qt and source-only legacy installers are excluded. No GUI system libraries are
 required in the build workflow.
 
-Local Windows and Linux preview validation is recorded in
-[terminal qualification](tui-qualification.md). macOS builds,
-clean-machine qualification and signing/notarization still require their own runs.
+See [terminal qualification](tui-qualification.md) and the
+[Arch packaging guide](../packaging/aur/README.md). The Arch package is built
+from the same Linux archive shipped on GitHub. Rebuilding a published archive
+would invalidate its pinned checksum.
 Automatic publication remains deferred. The existing manual signing/release pipeline remains protected.
 
 A Linux build needs at least the glibc version of the machine that built it. Build
@@ -31,9 +32,13 @@ release archives on the oldest supported distribution.
 
 ## Release checklist
 
-Version 1.0.0 is published on GitHub as an unsigned release, built by the native
-CI jobs. The open items are known gaps in that release. Each needs the named host,
-account or decision.
+Version 1.1.0 uses unsigned native archives and an x86_64 Arch package.
+The [native preview](native-qualification.md) covers selected package actions.
+[CI run 52941365522](https://github.com/TaH00R/dev_setup/actions/runs/52941365522)
+built all three standalone archives and tested them after extraction.
+In an offline Arch container, Pacman upgraded the package from 1.0.0-1 to
+1.1.0-1, removed it and installed it again. All 169 installed files were
+present. The unprivileged terminal smoke test passed without system Python.
 
 - [x] Full test suite and static checks on Linux
 - [x] Linux x86_64 preview built, extracted and checked with an empty PATH
@@ -42,7 +47,8 @@ account or decision.
 - [ ] Interactive checks on clean Windows, Linux and macOS machines
 - [ ] WinGet install, upgrade, removal, elevation and cancellation on a disposable Windows host
 - [ ] APT native elevation and interruption qualification
-- [ ] Homebrew qualification on a disposable ARM64 Mac
+- [x] Homebrew core ripgrep installation and removal on a disposable ARM64 Mac
+- [ ] Broader Homebrew upgrades and cask qualification
 - [ ] Signing and notarization identities, and a pinned release key
 - [ ] Approved update origin for in-app update checks
 

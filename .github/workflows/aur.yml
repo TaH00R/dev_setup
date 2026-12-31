@@ -1,0 +1,36 @@
+name: Publish reviewed AUR recipe
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-setup-bin-aur
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: vars.AUR_PUBLISH == 'true' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    environment: aur
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Submit the release recipe over SSH
+        env:
+          AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -eu
+          umask 077
+          keydir=$(mktemp -d)
+          trap 'rm -rf -- "$keydir"' EXIT
+          printf '%s\n' "$AUR_KEY" > "$keydir/key"
+          unset AUR_KEY
+          export GIT_SSH_COMMAND="ssh -i $keydir/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$GITHUB_WORKSPACE/packaging/aur/known_hosts"
+          packaging/aur/publish.sh "$RELEASE_TAG"

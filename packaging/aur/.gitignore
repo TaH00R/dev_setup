@@ -1,0 +1,5 @@
+/src/
+/pkg/
+/DevSetup-*.tar.gz
+/*.pkg.tar.zst
+/*.part
