@@ -199,8 +199,30 @@ def exercise(
         raise ValueError("Refreshed inventory did not contain the installed package.")
     checks["install_verify_refresh"] = "passed"
     checks["phase"] = "upgrade_review"
-    if spec.backend == "pacman":
-        checks["real_version_upgrade"] = "unsupported"
+    if services.require_native_qualification and (
+        (spec.backend, spec.native_id)
+        in {("apt", "cmake"), ("homebrew", "ripgrep"), ("pacman", "fzf")}
+    ):
+        blocked = services.planner.preview(
+            (
+                PackageRequest(
+                    package_id, OperationAction.UPGRADE, spec.backend, spec.source.id
+                ),
+            )
+        )
+        if (
+            baseline_version is not None
+            or blocked.plan.ready
+            or not any(
+                issue.code == ErrorCode.UNSUPPORTED_OPERATION
+                for issue in blocked.plan.issues
+            )
+        ):
+            raise ValueError(
+                "An unreviewed upgrade was not blocked by the application."
+            )
+        checks["upgrade_blocked"] = "passed"
+        checks["real_version_upgrade"] = "not_tested"
     else:
         upgrade = preview(OperationAction.UPGRADE)
         if baseline_version is None:
