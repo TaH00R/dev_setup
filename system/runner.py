@@ -80,6 +80,7 @@ class CommandRunner:
             "LC_ALL",
             "HOMEBREW_NO_AUTO_UPDATE",
             "HOMEBREW_NO_INSTALL_CLEANUP",
+            "HOMEBREW_NO_AUTOREMOVE",
             "HOMEBREW_NO_ANALYTICS",
         }
         sanitizer = Redactor(

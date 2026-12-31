@@ -231,6 +231,19 @@ class CommandRunnerTests(unittest.TestCase):
         self.assertNotIn("supersecret", result.stdout)
         self.assertIn("[REDACTED]", result.stdout)
 
+    def test_homebrew_flags_preserve_digits_in_version_and_inventory(self):
+        from models.platform import Architecture, Platform
+        from package_managers.homebrew import Homebrew
+
+        brew = Homebrew(
+            Platform(OperatingSystem.MACOS, Architecture.ARM64),
+            find=lambda _: sys.executable,
+        )
+        command = fixture_command(
+            "print('Homebrew 7.0.21')", environment=brew.version().environment
+        )
+        self.assertEqual(CommandRunner().run(command).stdout.strip(), "Homebrew 7.0.21")
+
     def test_known_credential_fields_and_custom_environment_values_are_redacted(self):
         command = fixture_command(
             "import os;print('password=veryprivate');print(os.environ['CUSTOM_VALUE'])",
