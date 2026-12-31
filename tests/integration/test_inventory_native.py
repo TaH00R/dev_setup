@@ -10,7 +10,7 @@ from unittest import mock
 
 from app.bootstrap import create_services
 from models.planning import utc_now
-from models.platform import Architecture, OperatingSystem, Platform
+from models.platform import Architecture, LinuxFamily, OperatingSystem, Platform
 from package_managers.inspection import APTInspector
 from package_managers.inventory import ReadOnlyInventory
 from package_managers.registry import adapters_for
@@ -26,12 +26,24 @@ class NativeInventoryTests(unittest.TestCase):
     )
     def test_host_read_only_inventory(self):
         services = create_services()
-        backend = {
-            OperatingSystem.WINDOWS: "windows-registry",
-            OperatingSystem.MACOS: "homebrew",
-            OperatingSystem.LINUX: "apt",
-        }[services.host.os]
-        source = next(s for s in services.inventory.sources if s.backend == backend)
+        if services.host.os == OperatingSystem.LINUX:
+            distribution = services.host.distribution
+            self.assertIsNotNone(distribution)
+            backend = {
+                LinuxFamily.DEBIAN: "apt",
+                LinuxFamily.ARCH: "pacman",
+                LinuxFamily.FEDORA: "dnf",
+                LinuxFamily.SUSE: "zypper",
+                LinuxFamily.ALPINE: "apk",
+            }[distribution.family]
+        else:
+            backend = {
+                OperatingSystem.WINDOWS: "windows-registry",
+                OperatingSystem.MACOS: "homebrew",
+            }[services.host.os]
+        sources = {s.backend: s for s in services.inventory.sources}
+        self.assertIn(backend, sources)
+        source = sources[backend]
         inventory = source.read(Event())
         self.assertEqual(inventory.backend, backend)
         self.assertTrue(inventory.packages)

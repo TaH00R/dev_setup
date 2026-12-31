@@ -39,8 +39,8 @@ def create_services() -> DesktopServices:
             inspectors.append(APTInspector(adapter, runner))
             reader = APTInspector(adapter, inventory_runner)
         elif isinstance(adapter, Homebrew):
-            inspectors.append(HomebrewInspector(adapter, runner))
             reader = HomebrewInspector(adapter, inventory_runner)
+            inspectors.append(reader)
         elif isinstance(adapter, WinGet):
             reader = WinGetInspector(adapter, inventory_runner)
             inspectors.append(reader)

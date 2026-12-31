@@ -523,7 +523,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
                 runner = CommandRunner()
-                if args.backend == "winget":
+                if args.backend in {"winget", "homebrew"}:
                     runner = CommandRunner(capture_bytes=8 * 1024 * 1024)
                 adapter = (
                     TransactionAPT(host)
@@ -647,6 +647,12 @@ def main(argv: list[str] | None = None) -> int:
                     exercise(services, package_id, checks, baseline_version=baseline)
                 report["status"] = "smoke_passed_qualification_pending"
             except Exception as error:
+                import traceback
+
+                report["failure_location"] = [
+                    f"{Path(frame.filename).name}:{frame.lineno}"
+                    for frame in traceback.extract_tb(error.__traceback__)[-4:]
+                ]
                 report["error_code"] = (
                     error.error.code.value
                     if isinstance(error, AdapterError)

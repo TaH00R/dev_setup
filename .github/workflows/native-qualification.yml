@@ -3,6 +3,11 @@ name: Disposable native smoke (qualification pending)
 on:
   workflow_dispatch:
     inputs:
+      scope:
+        description: Native jobs to run
+        type: choice
+        options: [all, homebrew, apt, winget]
+        default: all
       approve_native_changes:
         description: 'Approve APT/Homebrew and Windows ripgrep changes (including removing a pre-existing test package), private index refreshes and DPKG repair on disposable hosted runners only'
         type: boolean
@@ -14,7 +19,7 @@ permissions:
 
 jobs:
   winget:
-    if: ${{ inputs.approve_native_changes }}
+    if: ${{ inputs.approve_native_changes && (inputs.scope == 'all' || inputs.scope == 'winget') }}
     strategy:
       fail-fast: false
       matrix:
@@ -48,7 +53,7 @@ jobs:
           path: native-winget-${{ matrix.profile }}.json
           if-no-files-found: warn
   apt:
-    if: ${{ inputs.approve_native_changes }}
+    if: ${{ inputs.approve_native_changes && (inputs.scope == 'all' || inputs.scope == 'apt') }}
     runs-on: ubuntu-24.04
     container:
       image: ubuntu:24.04@sha256:2198e4c65076e9cb0b3d695219df667c0e3b0072da64ca3c2648aca17dcecaf5
@@ -90,7 +95,7 @@ jobs:
             native-apt-auth.json
           if-no-files-found: warn
   apt-dpkg:
-    if: ${{ inputs.approve_native_changes }}
+    if: ${{ inputs.approve_native_changes && (inputs.scope == 'all' || inputs.scope == 'apt') }}
     strategy:
       fail-fast: false
       matrix:
@@ -117,7 +122,7 @@ jobs:
           path: native-${{ matrix.profile }}.json
           if-no-files-found: warn
   homebrew:
-    if: ${{ inputs.approve_native_changes }}
+    if: ${{ inputs.approve_native_changes && (inputs.scope == 'all' || inputs.scope == 'homebrew') }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
