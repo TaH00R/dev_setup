@@ -99,6 +99,12 @@ def manager_version(backend: str, output: str) -> str:
         if match is None:
             raise ValueError("Native manager version could not be identified safely.")
         return match.group(1)
+    if backend == "homebrew":
+        # Runner setup notices can precede the version. Require one exact banner.
+        banners = [line for line in output.splitlines() if line.startswith("Homebrew ")]
+        if len(banners) != 1:
+            raise ValueError("Homebrew version could not be identified safely.")
+        first = banners[0]
     prefix = "apt" if backend == "apt" else "Homebrew"
     match = re.fullmatch(
         re.escape(prefix) + r" ([0-9][A-Za-z0-9.+~:_-]{0,79})(?: .*)?", first

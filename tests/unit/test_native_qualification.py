@@ -254,6 +254,11 @@ class NativeQualificationTests(unittest.TestCase):
         self.assertEqual(
             manager_version("homebrew", "Homebrew 4.6.2\nlocal paths"), "4.6.2"
         )
+        self.assertEqual(
+            manager_version("homebrew", "Notice\nHomebrew 7.0.21\n"), "7.0.21"
+        )
+        with self.assertRaises(ValueError):
+            manager_version("homebrew", "Homebrew 7.0.21\nHomebrew 7.0.22")
         with self.assertRaises(ValueError) as caught:
             manager_version("apt", "password=private-token")
         self.assertNotIn("private-token", str(caught.exception))

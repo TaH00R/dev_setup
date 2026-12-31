@@ -154,6 +154,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Record native Homebrew version
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_AUTOREMOVE=1 brew --version
       - name: Exercise Homebrew core plans and verification
         run: python -m scripts.qualify_native --backend homebrew --approve-native-changes --output native-homebrew.json
       - uses: actions/upload-artifact@v4
