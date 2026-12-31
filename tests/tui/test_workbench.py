@@ -117,11 +117,18 @@ class WorkbenchTests(TerminalCase):
         await self.pilot.press("slash")
         await self.pilot.pause()
         self.assertEqual(self.app.focused.id, "search")
-        self.app.query_one("#state-filter", Select).value = "installed"
-        await self.pilot.pause()
+
+        async def filter_by(state):
+            # Select.Changed reaches the app asynchronously. Wait for the new
+            # result set before making assertions or changing the filter again.
+            previous = self.app.search_rows
+            self.app.query_one("#state-filter", Select).value = state
+            while self.app.search_rows is previous:
+                await self.pilot.pause(0.02)
+
+        await asyncio.wait_for(filter_by("installed"), timeout=5)
         self.assertEqual(list(self.app.search_rows), ["p-git"])
-        self.app.query_one("#state-filter", Select).value = "unsupported"
-        await self.pilot.pause()
+        await asyncio.wait_for(filter_by("unsupported"), timeout=5)
         self.assertNotIn("p-git", self.app.search_rows)
         self.assertIn("p-dotnet-sdk", self.app.search_rows)
         await self.click("#reset-filters")
