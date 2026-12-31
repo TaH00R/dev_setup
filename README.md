@@ -58,12 +58,23 @@ Quitting waits for owned work to finish or stop.
 ### What can change your system
 
 Every change opens a review with the exact commands. Cancel has focus, and
-administrator access needs its own checkbox. Reviewed installs, upgrades and
-removals are enabled only for **19 curated WinGet mappings on Windows x64**. On
-Linux and macOS, package changes stay blocked until native qualification is
-complete; browsing, inventory, verification and profiles work. The application
-shows the reason for each blocked action. See the
-[support matrix](docs/support-matrix.md) and [roadmap](steps.md).
+administrator access needs its own checkbox.
+
+| System | Install and remove | Upgrade |
+| --- | --- | --- |
+| Windows x64 | 19 curated WinGet mappings | WinGet offers for those mappings |
+| Ubuntu 24.04 x86_64 | Git and CMake via APT | Git |
+| Arch Linux x86_64 | fzf from Extra via Pacman | Use a separate full system upgrade |
+| Apple Silicon macOS | ripgrep from Homebrew core | Pending |
+
+The Linux and macOS actions are a **limited preview**. Linux requires root or a
+working graphical Polkit agent. The tests ran as root in disposable containers.
+Pacman requires a fully updated Arch system and refuses extra package changes.
+Arch derivatives such as CachyOS retain read-only access. Homebrew casks and
+Intel Macs remain outside the preview.
+
+Run `DevSetup capabilities` to check this machine. See the
+[support matrix](docs/support-matrix.md) and [test evidence](docs/native-qualification.md).
 
 ## Read-only command line
 

@@ -50,10 +50,12 @@ data is never shown as current. Results are in the
   - [ ] Collect successful fresh-runner Windows/Linux/macOS qualification reports
     and complete interactive clean-machine/state-migration checks.
 - [ ] Complete native package workflow qualification (previous milestone 16).
+  - [x] Enable the tested [Linux and macOS preview](docs/native-qualification.md)
+    for APT Git and CMake, Pacman fzf and Homebrew core ripgrep.
   Existing disposable Ubuntu/APT evidence covers installation, real upgrade,
   removal, verification, stale plans, provenance, signed-cache integrity,
   controlled cancellation and explicit post-repair recovery. Native elevation,
-  broader configure/script/graceful interruption, macOS/Homebrew/casks and
+  broader configure/script/graceful interruption, Homebrew upgrades, casks and
   repository/key policy remain open. Keep unsupported scopes visibly explained.
 
 ## Working terminal workflows

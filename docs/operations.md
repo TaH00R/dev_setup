@@ -6,9 +6,8 @@ change the legacy CLI, install software at import time, or add dependencies.
 consent, and output-free audit records live in `services/records.py`.
 
 Milestone 16 adds a mutation policy at both planning and execution boundaries.
-The normal desktop requires reviewed native qualification evidence and currently
-disables all package mutations. The existing experimental core constructors
-remain available for controlled callers and fake tests. Explicit consent alone
+The normal desktop allows the exact actions in the [support matrix](support-matrix.md).
+The existing experimental core constructors remain available for controlled callers and fake tests. Explicit consent alone
 does not bypass a production executor's policy. See
 [native qualification](native-qualification.md) for the pending native gates.
 
@@ -18,13 +17,11 @@ does not bypass a production executor's policy. See
 | --- | --- | --- | --- |
 | `APTInspector` | DPKG status/version rows, architecture aliases | Exact native version, APT metadata and configured Ubuntu noble release origins | Read-only APT simulation of install, selected upgrade, or remove |
 | `HomebrewInspector` | `info --json=v2 --installed`, formula kegs and casks | Exact formula/cask token, core/cask tap, stable version and formula revision | Candidate/dependency metadata and explicit native hook caveats; no exact transaction simulation |
+| `PacmanInspector` | Local package names and versions | Arch Extra x86_64 package and digest | Single-package print transaction and conflict checks |
+| `WinGetInspector` | Native package identity | Reviewed source and installer | Candidate and installer revalidation |
 
-WinGet, Scoop, pacman, DNF, zypper, apk, and Flatpak still expose their tested
-command contracts. They do **not** yet have inspection implementations for
-application orchestration. Selecting one without an inspector returns an
-unsupported-operation issue before mutation. Additional native readers and
-disposable platform integration are follow-up work; do not wire these command
-adapters directly into a GUI install button to bypass the review service.
+Scoop, DNF, zypper, apk and Flatpak retain read-only verification.
+A command adapter alone cannot authorize a package change.
 
 Native inspection is conservative. Missing managers, failed commands, partial
 DPKG installations, duplicate identities, invalid JSON, unknown required formats,

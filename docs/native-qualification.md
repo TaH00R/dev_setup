@@ -1,15 +1,27 @@
 # Native qualification: milestone 16 remains open
 
-The interface migrated to a [terminal application](tui.md) on 2026-11-18.
-The native evidence below retains its original tested core snapshots.
-Application support reporting and the production qualification gate are
-implemented. Native APT/Homebrew qualification is **not complete**. After starting
-the installed Docker Desktop, real APT smoke, upgrade, controlled failure,
-cached-origin, repository URL, signing-key drift and fresh-index authentication checks
-passed in disposable Ubuntu 24.04 x86_64 containers. Package changes were confined
-to those containers, with no host mounts or ports, and they were removed after
-testing. Existing personal WSL distributions were not used. No macOS
-qualification host is connected.
+## Limited preview tested on 2026-12-31
+
+The default application policy allows the actions below. Each smoke run checked
+missing consent, cancellation before dispatch, install, verification, inventory
+refresh, removal and stale plan rejection. The runners were disposable.
+These results cover the listed packages and platforms only.
+
+| Host | Native actions and retained evidence |
+| --- | --- |
+| Ubuntu 24.04 x86_64 | [CMake install and removal](evidence/apt-ubuntu24.04-x86_64-cmake-2026-12-31.json) and [Git install, upgrade and removal](evidence/apt-ubuntu24.04-x86_64-git-2026-12-31.json) |
+| Arch Linux x86_64 | [Extra fzf install and removal](evidence/pacman-arch-x86_64-fzf-2026-12-31.json) |
+| macOS 15.8.3 ARM64 | [Homebrew core ripgrep install and removal](evidence/homebrew-macos-arm64-ripgrep-2026-12-31.json) |
+
+The [Linux jobs](https://github.com/TaH00R/dev_setup/actions/runs/52938373440)
+passed as root. The Homebrew job in that run failed because output redaction
+changed digits in native versions. After the fix, the
+[macOS rerun](https://github.com/TaH00R/dev_setup/actions/runs/52938728535)
+passed. The [earlier Ubuntu jobs](https://github.com/TaH00R/dev_setup/actions/runs/52937641766)
+also tested cancellation, DPKG repair and repository consistency.
+Graphical elevation, clean machines, Homebrew casks and in-flight interruption
+on Arch and macOS remain untested. The reports keep `qualified: false` because
+these checks cannot establish general backend support.
 
 ## Support gate
 
@@ -20,13 +32,9 @@ so Explore, Installed, presets and previously prepared plans cannot bypass the
 gate. Read-only inventory and verification remain available. Manager absence,
 unsupported action and pending qualification have distinct explanations.
 
-The source currently contains no reviewed native mutation qualification records.
-Nothing claims a fully qualified action. Direct core APIs retain their existing
-experimental behavior when a caller supplies no policy. Tests and the guarded
-smoke runner explicitly compose `DesktopServices` with
-`require_native_qualification=False`; the normal desktop exposes no such toggle.
-A report is evidence for review, never an executable configuration or automatic
-permission to enable production actions.
+The Linux and macOS jobs use the normal policy. Direct experimental callers,
+fixtures and the disposable WinGet runner can use a separate composition.
+Reports never change the policy automatically.
 
 ## Disposable smoke workflow
 
@@ -79,12 +87,15 @@ It does not run on pushes, pull requests or ordinary unit-test discovery.
 - Homebrew: a `macos-15` hosted ARM64 runner with its existing Homebrew. It selects
   the reviewed ripgrep core formula; no manager/tap bootstrap is provided. Hosted
   images contain preinstalled software, so this is not clean-machine evidence.
-- Both: `python -m scripts.qualify_native --backend <apt|homebrew>
+- Pacman uses a pinned Arch base container, fully updates it during preparation
+  and installs Python and Git. The app reads the existing database and tests fzf.
+  The manual `preview` scope runs this job, the two APT lifecycle checks and Homebrew.
+- Run `python -m scripts.qualify_native --backend <apt|pacman|homebrew>
   --approve-native-changes --output <new-report.json>`. Hosted runs require
   `GITHUB_ACTIONS=true` and `RUNNER_ENVIRONMENT=github-hosted`. APT additionally
   requires a root Ubuntu 24.04 x86_64 container; an explicitly marked local
   disposable container (`DEV_SETUP_DISPOSABLE_CONTAINER=1`) is also accepted for
-  APT only. Homebrew still requires a non-root hosted macOS ARM64 runner. These
+  APT and Pacman. Pacman requires a root Arch x86_64 container. Homebrew still requires a non-root hosted macOS ARM64 runner. These
   are explicit test-environment checks, not authentication against a hostile caller
   forging environment facts. Unmarked local, ordinary host and self-hosted macOS
   runs are refused.
@@ -108,8 +119,7 @@ Approved manual CI jobs retain these metadata artifacts; nothing uploads from th
 desktop or ordinary tests.
 
 Even an exit-zero report says `qualified: false` and
-`smoke_passed_qualification_pending`. Latest-to-latest upgrade review in the default
-smoke is not a real upgrade and stays untested. Only the explicit APT upgrade
+`smoke_passed_qualification_pending`. The preview checks that CMake, fzf and ripgrep upgrades are blocked. Only the explicit APT upgrade
 profile can record a real version change as passed. The failure profile covers
 download cancellation only, not interruption during DPKG unpack/configure. Native
 elevation prompts and casks remain unqualified. A failure can leave package

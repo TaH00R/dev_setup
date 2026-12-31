@@ -14,9 +14,8 @@ and checked against authenticated release SHA-256 and size entries. Signed relea
 dates and declared expiries are checked again before execution. Controlled DPKG
 unpack cancellation now has partial-state refusal evidence. A separate controlled
 native repair case passes reinspection, acknowledgement and fresh install/remove.
-Native elevation, broader repair/transaction cancellation and macOS qualification
-remain open. Metadata
-matches alone do not establish backend availability or a
+Native elevation, broader repair/transaction cancellation and wider macOS coverage
+remain open. Metadata matches alone do not establish backend availability or a
 complete installation plan. All mutations retain command-bound approval.
 
 The [terminal workflow](tui.md) reads installed software through APT, Homebrew,
@@ -32,15 +31,17 @@ grant installation-planning or mutation support.
 Windows x64 installs, offered upgrades and removals are enabled for nineteen curated WinGet mappings:
 Python, Node.js LTS, OpenJDK, .NET, Git, CMake, GCC, VS Code, PostgreSQL, Docker
 Desktop, GitHub CLI, uv, ripgrep, Android Platform Tools, Go, Deno, Bun, Ninja and
-Neovim. `DevSetup capabilities` shows the policy for the current system. Other package mutations remain gated in planning and
+Neovim. `DevSetup capabilities` shows the policy for the current system.
+The Linux and macOS preview below uses the same policy at planning and
 execution. Clean-machine installation qualification remains pending.
 
 | Scope | Command construction | Discovery / inventory readers | Verified operation service | Production mutations |
 | --- | --- | --- | --- | --- |
-| APT, reviewed Ubuntu 24.04 mappings | Implemented | Implemented | Root Ubuntu x86_64 smoke, Git upgrade, download cancellation/recovery, controlled verification failure, origin/URL/key-drift rejection, fresh-index authentication and cached/signed-release tampering rejection observed | Disabled; remaining native qualification gates pending |
-| Homebrew core/cask, reviewed macOS ARM64 mappings | Implemented | Implemented | Implemented with mocked evidence | Disabled; native qualification pending for each source/action |
+| APT, reviewed Ubuntu 24.04 mappings | Implemented | Implemented | Root Ubuntu x86_64 smoke, Git upgrade, download cancellation/recovery, controlled verification failure, origin/URL/key-drift rejection, fresh-index authentication and cached/signed-release tampering rejection observed | Git install, upgrade and removal. CMake install and removal |
+| Homebrew core/cask, reviewed macOS ARM64 mappings | Implemented | Implemented | Native core ripgrep lifecycle on Apple Silicon | Core ripgrep install and removal only |
+| Pacman, Arch Linux x86_64 | Implemented | Implemented | Native Extra fzf lifecycle with a single-package transaction | fzf install and removal only |
 | WinGet | Implemented | Inventory, verification and live discovery implemented | Source, candidate and installer revalidation | Reviewed installs, WinGet-offered upgrades and removals on Windows x64 |
-| Scoop, pacman, DNF, zypper, apk, Flatpak | Implemented where declared below | Read-only inventory implemented; live discovery where a provider exists | Read-only identity/version verification implemented; transaction review not enabled | Disabled |
+| Scoop, DNF, zypper, apk, Flatpak | Implemented where declared below | Read-only inventory implemented; live discovery where a provider exists | Read-only identity/version verification implemented; transaction review not enabled | Disabled |
 | Chocolatey, MacPorts, Snap | Deferred | Deferred | Deferred | Disabled |
 
 `DesktopServices` requires qualification by default and supplies the same policy
@@ -48,8 +49,8 @@ to planning and execution. Direct core `Planner`/`OperationService` callers reta
 their experimental APIs for compatibility; callers outside the normal TUI
 must supply an appropriate mutation policy. The explicit
 `require_native_qualification=False` composition is used by fake fixtures and the
-guarded disposable qualification runner. It is not a user preference or proof of
-support. No downloaded report or smoke pass automatically enables an action.
+WinGet qualification runner. Linux and macOS smoke jobs exercise the normal
+policy. No downloaded report or smoke pass automatically enables an action.
 
 The opt-in [native qualification procedure](native-qualification.md) prepares
 repeatable hosted Ubuntu/container and macOS jobs. Local APT container smoke and
@@ -107,9 +108,9 @@ capability/build/approval contract and exact-command tests; no empty adapter
 classes or invented command support are shipped.
 
 Native version selection remains unsupported for the five new adapters.
-Queries return bounded native output. Step 6 adds APT/Homebrew native inspection,
-dependency plans and verified operation services; the other adapters' application
-orchestration remains explicitly unsupported until reviewed parsers are added.
+Queries return bounded native output. The Pacman inspector checks the transaction
+against the local database and rejects additional packages, replacements and
+conflicts.
 See [operation services](operations.md) for the distinction between command
 capabilities and enabled workflows. Live discovery belongs to step 8.
 Compatible family detection can expose read-only
@@ -156,9 +157,8 @@ runner directly. Process cancellation remains best effort as documented in
 
 The catalog now contains **31 packages and 79 reviewed mappings**. The eleven
 additions from December 2026 are LLVM, Make, Maven, Redis, SQLite, rustup, Git
-LFS, fzf, jq, PowerShell and tmux. Their mappings, including the new WinGet ones,
-are **not enabled for changes**: only the nineteen WinGet mappings reviewed
-earlier are. Existing
+LFS, fzf, jq, PowerShell and tmux. Of these additions, only the Arch
+Extra fzf mapping supports changes.
 Windows x86_64 and macOS ARM64 scopes remain deliberately narrow. Git gains
 Arch Extra, Fedora 43, openSUSE Tumbleweed git-core, and Alpine 3.22 mappings;
 rolling Arch/Tumbleweed mappings use exact distro IDs without invented release
