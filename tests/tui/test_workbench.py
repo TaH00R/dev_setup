@@ -211,6 +211,7 @@ class WorkbenchTests(TerminalCase):
         self.assertEqual(self.app.operations["git"].verification[1], "Not started")
         for size in ((80, 24), (60, 16), (30, 8), (130, 55)):
             await self.pilot.resize_terminal(*size)
+        await self.pilot.pause()
         self.assertFalse(self.app.query_one("#too-small").display)
         self.app.navigate("Explore")
         await self.pilot.pause()
@@ -221,12 +222,18 @@ class WorkbenchTests(TerminalCase):
         self.assertFalse(self.app.cart)
 
     async def test_review_and_forms_keep_focus_and_block_page_shortcuts(self):
-        self.app.navigate("Explore")
+        # The test sets its own focus. Avoid a queued navigation focus change.
+        self.app.navigate("Explore", focus=False)
+        await self.pilot.pause()
         self.app.query_one("#catalog", Grid).select("p-git")
         await self.pilot.pause()
-        self.app.query_one("#install-now").focus()
+        install = self.app.query_one("#install-now")
+        install.focus()
+        await self.pilot.pause()
+        self.assertIs(self.app.focused, install)
         await self.pilot.press("enter")
         await self.idle()
+        await self.pilot.pause()
         self.assertIsInstance(self.app.screen, Review)
         await self.pilot.resize_terminal(60, 16)
         self.assertEqual(self.app.focused.id, "decline")
