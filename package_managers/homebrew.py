@@ -12,6 +12,7 @@ from .base import AdapterError, BackendAction, PackageManager
 _ENV = (
     ("HOMEBREW_NO_AUTO_UPDATE", "1"),
     ("HOMEBREW_NO_INSTALL_CLEANUP", "1"),
+    ("HOMEBREW_NO_AUTOREMOVE", "1"),
     ("HOMEBREW_NO_ANALYTICS", "1"),
 )
 

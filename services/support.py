@@ -4,10 +4,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
-from models.package import SourceKind
+from models.package import SourceKind, TrustLevel
 from models.planning import OperationAction
 from models.platform import Architecture, OperatingSystem
-from models.specs import InstallSpec
+from models.specs import InstallSpec, PlatformSupport, PrivilegeRequirement
 
 MutationPolicy = Callable[[InstallSpec, OperationAction], str | None]
 
@@ -28,10 +28,55 @@ class WorkflowSupport:
     reason: str
 
 
+def _reviewed_unix_action(spec: InstallSpec, action: OperationAction) -> bool:
+    if spec.review is None or spec.source.kind != SourceKind.CURATED:
+        return False
+    install_remove = {OperationAction.INSTALL, OperationAction.UNINSTALL}
+    if spec.backend == "homebrew":
+        return (
+            action in install_remove
+            and spec.support
+            == PlatformSupport(OperatingSystem.MACOS, (Architecture.ARM64,))
+            and spec.native_id == "ripgrep"
+            and spec.source.id == "homebrew-core"
+            and spec.source.url == "https://github.com/Homebrew/homebrew-core"
+            and spec.source.trust == TrustLevel.COMMUNITY_REPOSITORY
+            and spec.privilege == PrivilegeRequirement.NONE
+        )
+    if (
+        spec.source.trust != TrustLevel.OFFICIAL_REPOSITORY
+        or spec.privilege != PrivilegeRequirement.REQUIRED
+    ):
+        return False
+    if spec.backend == "pacman":
+        return (
+            action in install_remove
+            and spec.support
+            == PlatformSupport(OperatingSystem.LINUX, (Architecture.X86_64,), ("arch",))
+            and spec.native_id == "fzf"
+            and spec.source.id == "arch-extra"
+            and spec.source.url == "https://archlinux.org/packages/"
+        )
+    if spec.backend == "apt":
+        return (
+            spec.support
+            == PlatformSupport(
+                OperatingSystem.LINUX, (Architecture.X86_64,), ("ubuntu",), ("24.04",)
+            )
+            and spec.source.id == "ubuntu-noble"
+            and spec.source.url == "https://packages.ubuntu.com/noble/"
+            and (
+                (spec.native_id in {"cmake", "git"} and action in install_remove)
+                or (spec.native_id == "git" and action == OperationAction.UPGRADE)
+            )
+        )
+    return False
+
+
 def pending_native_qualification(
     spec: InstallSpec, action: OperationAction
 ) -> str | None:
-    if action == OperationAction.VERIFY:
+    if action == OperationAction.VERIFY or _reviewed_unix_action(spec, action):
         return None
     if (
         action
@@ -106,7 +151,7 @@ def workflow_support(
             backend,
             action,
             SupportLevel.AVAILABLE,
-            "Available with reviewed WinGet source and explicit consent.",
+            f"Available with reviewed {spec.source.id} source and explicit consent.",
         )
     return WorkflowSupport(
         backend,

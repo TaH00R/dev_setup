@@ -46,12 +46,18 @@ def disposable_guard(
         raise ValueError(
             "Native smoke tests require explicit approval on a disposable host."
         )
-    if backend == "apt":
+    if backend in {"apt", "pacman"}:
         distro = host.distribution
         if (
             host.os == OperatingSystem.LINUX
             and distro
-            and (distro.id, distro.version) == ("ubuntu", "24.04")
+            and (
+                (
+                    backend == "apt"
+                    and (distro.id, distro.version) == ("ubuntu", "24.04")
+                )
+                or (backend == "pacman" and distro.id == "arch")
+            )
             and container
             and root
             and host.architecture == Architecture.X86_64
@@ -83,6 +89,11 @@ def disposable_guard(
 
 def manager_version(backend: str, output: str) -> str:
     first = output.splitlines()[0] if output else ""
+    if backend == "pacman":
+        versions = re.findall(r"Pacman v([0-9]+(?:\.[0-9]+){1,3}) - libalpm", output)
+        if len(versions) != 1:
+            raise ValueError("Pacman version could not be identified.")
+        return str(versions[0])
     if backend == "winget":
         match = re.fullmatch(r"v([0-9][A-Za-z0-9.+~:_-]{0,79})", first)
         if match is None:
@@ -188,43 +199,50 @@ def exercise(
         raise ValueError("Refreshed inventory did not contain the installed package.")
     checks["install_verify_refresh"] = "passed"
     checks["phase"] = "upgrade_review"
-    upgrade = preview(OperationAction.UPGRADE)
-    if baseline_version is None:
-        # Latest -> latest is a skip, never evidence of a real version upgrade.
-        checks["real_version_upgrade"] = "not_tested"
-        if not all(item.skip_reason for item in upgrade.plan.items):
-            raise ValueError(
-                "Candidate changed during the smoke run; review a fresh run."
-            )
+    if spec.backend == "pacman":
+        checks["real_version_upgrade"] = "unsupported"
     else:
-        target = (
-            upgrade.prepared[0].review.version if upgrade.prepared[0].review else None
-        )
-        if (
-            target is None
-            or target == baseline_version.value
-            or any(item.skip_reason for item in upgrade.plan.items)
-        ):
-            raise ValueError("A real version upgrade is unavailable.")
-        if re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+~:_-]{0,255}", target) is None:
-            raise ValueError("Upgrade target is not bounded version metadata.")
-        checks["phase"] = "real_version_upgrade"
-        execute(OperationAction.UPGRADE)
-        changed = inspector.inventory().get(spec.native_id)
-        refreshed = services.refresh(Event())
-        if (
-            changed is None
-            or target not in changed.versions
-            or baseline_version.value in changed.versions
-            or not any(
-                row.package_id == package_id and target in row.versions
-                for row in refreshed.installed
+        upgrade = preview(OperationAction.UPGRADE)
+        if baseline_version is None:
+            # Latest -> latest is a skip, never evidence of a real version upgrade.
+            checks["real_version_upgrade"] = "not_tested"
+            if not all(item.skip_reason for item in upgrade.plan.items):
+                raise ValueError(
+                    "Candidate changed during the smoke run; review a fresh run."
+                )
+        else:
+            target = (
+                upgrade.prepared[0].review.version
+                if upgrade.prepared[0].review
+                else None
             )
-        ):
-            raise ValueError("Upgraded inventory did not verify the version change.")
-        checks["upgrade_from"] = baseline_version.value
-        checks["upgrade_to"] = target
-        checks["real_version_upgrade"] = "passed"
+            if (
+                target is None
+                or target == baseline_version.value
+                or any(item.skip_reason for item in upgrade.plan.items)
+            ):
+                raise ValueError("A real version upgrade is unavailable.")
+            if re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+~:_-]{0,255}", target) is None:
+                raise ValueError("Upgrade target is not bounded version metadata.")
+            checks["phase"] = "real_version_upgrade"
+            execute(OperationAction.UPGRADE)
+            changed = inspector.inventory().get(spec.native_id)
+            refreshed = services.refresh(Event())
+            if (
+                changed is None
+                or target not in changed.versions
+                or baseline_version.value in changed.versions
+                or not any(
+                    row.package_id == package_id and target in row.versions
+                    for row in refreshed.installed
+                )
+            ):
+                raise ValueError(
+                    "Upgraded inventory did not verify the version change."
+                )
+            checks["upgrade_from"] = baseline_version.value
+            checks["upgrade_to"] = target
+            checks["real_version_upgrade"] = "passed"
     checks["phase"] = "remove_and_stale_plan"
     stale = preview(OperationAction.UNINSTALL)
     execute(OperationAction.UNINSTALL)
@@ -379,7 +397,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Disposable smoke only. Approval includes the selected profile's native package changes or private signed-index refreshes."
     )
     parser.add_argument(
-        "--backend", choices=("apt", "homebrew", "winget"), required=True
+        "--backend", choices=("apt", "homebrew", "winget", "pacman"), required=True
     )
     parser.add_argument("--approve-native-changes", action="store_true")
     profiles = parser.add_mutually_exclusive_group()
@@ -514,6 +532,8 @@ def main(argv: list[str] | None = None) -> int:
                 from package_managers.apt import APT
                 from package_managers.homebrew import Homebrew
                 from package_managers.inspection import APTInspector, HomebrewInspector
+                from package_managers.linux import Pacman
+                from package_managers.pacman_inspection import PacmanInspector
                 from package_managers.winget import WinGet
                 from package_managers.winget_inspection import WinGetInspector
                 from scripts.apt_dpkg_checks import TransactionAPT, exercise_apt_dpkg
@@ -523,7 +543,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
                 runner = CommandRunner()
-                if args.backend in {"winget", "homebrew"}:
+                if args.backend in {"winget", "homebrew", "pacman"}:
                     runner = CommandRunner(capture_bytes=8 * 1024 * 1024)
                 adapter = (
                     TransactionAPT(host)
@@ -534,6 +554,8 @@ def main(argv: list[str] | None = None) -> int:
                     if args.backend == "apt"
                     else WinGet(host)
                     if args.backend == "winget"
+                    else Pacman(host)
+                    if args.backend == "pacman"
                     else Homebrew(host)
                 )
                 inspector = (
@@ -541,6 +563,8 @@ def main(argv: list[str] | None = None) -> int:
                     if isinstance(adapter, APT)
                     else WinGetInspector(adapter, runner)
                     if isinstance(adapter, WinGet)
+                    else PacmanInspector(adapter, runner)
+                    if isinstance(adapter, Pacman)
                     else HomebrewInspector(adapter, runner)
                 )
                 version = runner.run(adapter.version())
@@ -554,6 +578,8 @@ def main(argv: list[str] | None = None) -> int:
                     if args.apt_upgrade
                     else "cmake"
                     if args.backend == "apt"
+                    else "fzf"
+                    if args.backend == "pacman"
                     else "ripgrep"
                 )
                 package = next(p for p in load_catalog() if p.id == package_id)
@@ -563,7 +589,8 @@ def main(argv: list[str] | None = None) -> int:
                     (adapter,),
                     (inspector,),
                     runner,
-                    require_native_qualification=False,
+                    require_native_qualification=args.backend
+                    in {"apt", "pacman", "homebrew"},
                 )
                 report["package_id"] = package_id
                 report["catalog_revision"] = services.catalog.revision

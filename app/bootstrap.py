@@ -22,6 +22,8 @@ def create_services() -> DesktopServices:
         NativeInspector,
     )
     from package_managers.inventory import ReadOnlyInventory
+    from package_managers.linux import Pacman
+    from package_managers.pacman_inspection import PacmanInspector
     from package_managers.registry import adapters_for
     from package_managers.winget import WinGet
     from package_managers.winget_inspection import WinGetInspector
@@ -36,10 +38,13 @@ def create_services() -> DesktopServices:
     reader: NativeInspector
     for adapter in adapters:
         if isinstance(adapter, APT):
-            inspectors.append(APTInspector(adapter, runner))
             reader = APTInspector(adapter, inventory_runner)
+            inspectors.append(reader)
         elif isinstance(adapter, Homebrew):
             reader = HomebrewInspector(adapter, inventory_runner)
+            inspectors.append(reader)
+        elif isinstance(adapter, Pacman):
+            reader = PacmanInspector(adapter, inventory_runner)
             inspectors.append(reader)
         elif isinstance(adapter, WinGet):
             reader = WinGetInspector(adapter, inventory_runner)

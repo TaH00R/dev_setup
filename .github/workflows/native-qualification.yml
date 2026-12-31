@@ -6,10 +6,10 @@ on:
       scope:
         description: Native jobs to run
         type: choice
-        options: [all, homebrew, apt, winget]
+        options: [all, preview, homebrew, apt, pacman, winget]
         default: all
       approve_native_changes:
-        description: 'Approve APT/Homebrew and Windows ripgrep changes (including removing a pre-existing test package), private index refreshes and DPKG repair on disposable hosted runners only'
+        description: 'Approve APT, Pacman fzf, Homebrew and Windows ripgrep changes (including removing a pre-existing test package), private index refreshes and DPKG repair on disposable hosted runners only'
         type: boolean
         required: true
         default: false
@@ -53,7 +53,7 @@ jobs:
           path: native-winget-${{ matrix.profile }}.json
           if-no-files-found: warn
   apt:
-    if: ${{ inputs.approve_native_changes && (inputs.scope == 'all' || inputs.scope == 'apt') }}
+    if: ${{ inputs.approve_native_changes && (inputs.scope == 'all' || inputs.scope == 'apt' || inputs.scope == 'preview') }}
     runs-on: ubuntu-24.04
     container:
       image: ubuntu:24.04@sha256:2198e4c65076e9cb0b3d695219df667c0e3b0072da64ca3c2648aca17dcecaf5
@@ -72,14 +72,19 @@ jobs:
       - name: Exercise a real older-to-current APT Git upgrade
         run: python3 -m scripts.qualify_native --backend apt --apt-upgrade --approve-native-changes --output native-apt-upgrade.json
       - name: Exercise native cancellation recovery and verification failure
+        if: inputs.scope != 'preview'
         run: python3 -m scripts.qualify_native --backend apt --apt-failures --approve-native-changes --output native-apt-failures.json
       - name: Reject altered origins with a private read-only native cache
+        if: inputs.scope != 'preview'
         run: python3 -m scripts.qualify_native --backend apt --apt-origins --approve-native-changes --output native-apt-origins.json
       - name: Reject changed repository URLs with private sources and cache
+        if: inputs.scope != 'preview'
         run: python3 -m scripts.qualify_native --backend apt --apt-sources --approve-native-changes --output native-apt-sources.json
       - name: Reject stale approval after private signing-key changes
+        if: inputs.scope != 'preview'
         run: python3 -m scripts.qualify_native --backend apt --apt-keys --approve-native-changes --output native-apt-keys.json
       - name: Authenticate metadata integrity and signed time bounds
+        if: inputs.scope != 'preview'
         run: python3 -m scripts.qualify_native --backend apt --apt-auth --approve-native-changes --output native-apt-auth.json
       - uses: actions/upload-artifact@v4
         if: always()
@@ -121,8 +126,27 @@ jobs:
           name: native-${{ matrix.profile }}-pending
           path: native-${{ matrix.profile }}.json
           if-no-files-found: warn
+  pacman:
+    if: ${{ inputs.approve_native_changes && (inputs.scope == 'all' || inputs.scope == 'pacman' || inputs.scope == 'preview') }}
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:base@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c
+      options: --init
+    timeout-minutes: 20
+    steps:
+      - name: Prepare disposable Arch system
+        run: pacman -Syu --needed --noconfirm python git
+      - uses: actions/checkout@v4
+      - name: Exercise Arch Extra fzf installation and removal
+        run: python -m scripts.qualify_native --backend pacman --approve-native-changes --output native-pacman.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-pacman-smoke-pending
+          path: native-pacman.json
+          if-no-files-found: warn
   homebrew:
-    if: ${{ inputs.approve_native_changes && (inputs.scope == 'all' || inputs.scope == 'homebrew') }}
+    if: ${{ inputs.approve_native_changes && (inputs.scope == 'all' || inputs.scope == 'homebrew' || inputs.scope == 'preview') }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:

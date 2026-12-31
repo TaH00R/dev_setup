@@ -77,6 +77,9 @@ class LinuxManager(PackageManager):
             if action in _MUTATIONS
             else PrivilegeRequirement.NONE,
             environment=(("LC_ALL", "C"),),
+            launch_paths=(paths[self.executables[0]],)
+            if argv[0] != paths[self.executables[0]]
+            else (),
         )
 
     @abstractmethod
